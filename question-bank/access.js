@@ -178,6 +178,25 @@
             return URL.createObjectURL(blob);
         };
         document.getElementById("question-data").textContent = text;
+        window.qbankLogout = async () => {
+            locked = true;
+            clearTimeout(deadline);
+            clearInterval(poll);
+            cache.clear();
+            cacheSize = 0;
+            try { await window.qbankStudy?.flush?.(); } catch {}
+            const qdata = document.getElementById("question-data");
+            if (qdata) qdata.textContent = "";
+            if (personalMode && account?.logout) {
+                await account.logout();
+                return;
+            }
+            const target = new URL(location.href);
+            target.hash = "";
+            target.searchParams.delete("expired");
+            target.searchParams.set("loggedout", "1");
+            location.replace(target.href);
+        };
         gate.hidden = true;
         document.documentElement.classList.remove("bank-locked");
         window.startQuestionBank();

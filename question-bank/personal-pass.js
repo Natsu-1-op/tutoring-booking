@@ -121,10 +121,24 @@
         return pending;
     }
 
-    function backToGate() {
+    function backToGate(loggedOut = false) {
         const url = new URL(location.href);
         url.hash = "";
+        url.searchParams.delete("expired");
+        if (loggedOut) url.searchParams.set("loggedout", "1");
+        else url.searchParams.delete("loggedout");
         location.replace(url);
+    }
+
+    async function logout() {
+        revoked = true;
+        try {
+            if (device && session) await lease(true);
+        } catch {}
+        try { sessionStorage.removeItem(stateKey); } catch {}
+        const qdata = document.getElementById("question-data");
+        if (qdata) qdata.textContent = "";
+        backToGate(true);
     }
 
     takeover.addEventListener("click", async () => {
@@ -147,12 +161,10 @@
             backToGate();
         } catch (error) { status.textContent = error.message; }
     });
-    exit.addEventListener("click", async () => {
-        revoked = true;
-        try { if (device && session) await lease(true); }
-        finally { backToGate(); }
-    });
+    exit.addEventListener("click", logout);
     function showDeviceTools() {
+        const menu = $("header-menu");
+        if (menu) menu.open = false;
         document.documentElement.classList.add("bank-locked");
         $("internal-gate").hidden = false;
         status.textContent = "此浏览器已绑定。解绑可腾出名额；返回题库可继续学习。";
@@ -177,6 +189,7 @@
         verify: async () => !revoked && Boolean(await authenticate()),
         readMemory: () => tier === "free" ? Promise.resolve(null) : request("bankMemory"),
         patchMemory: payload => tier === "free" ? Promise.resolve(false) : request("bankMemory", {method: "PATCH", value: payload}),
+        logout,
         lock: () => { revoked = true; }
     };
 })();

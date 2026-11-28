@@ -32,6 +32,13 @@
     });
     const passMode = hash.has("pass");
     const linkMode = hash.has("key");
+    const search = new URLSearchParams(location.search);
+    if (!linkMode && !passMode && search.get("loggedout") === "1") {
+        status.textContent = "已退出登录。如需继续使用，请输入个人通行证或重新打开授权链接。";
+        const cleanUrl = new URL(location.href);
+        cleanUrl.searchParams.delete("loggedout");
+        try { history.replaceState(null, "", cleanUrl.href); } catch {}
+    }
     try { await load(files.personalPass); }
     catch {
         if (passMode) {

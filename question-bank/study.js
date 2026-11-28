@@ -146,12 +146,12 @@
 
     function flush() {
         clearTimeout(timer);
-        if (!pending.size) return;
+        if (!pending.size) return Promise.resolve();
         if (isPaidPass()) {
-            push();
-            return;
+            return push();
         }
         pending.clear();
+        return Promise.resolve();
     }
 
     async function pull() {
@@ -226,46 +226,14 @@
         const panel = document.createElement("section");
         panel.className = "study-panel";
         const head = document.createElement("h3");
-        head.append(document.createTextNode("我的做题记忆"));
+        head.append(document.createTextNode("做题笔记"));
         panel.append(head);
-
-        const actions = document.createElement("div");
-        actions.className = "memory-actions";
-        const buttons = new Map();
-        for (const item of LABELS) {
-            const node = document.createElement("button");
-            node.type = "button";
-            node.dataset.state = item.key;
-            node.textContent = item.text;
-            node.title = item.title;
-            node.setAttribute("aria-pressed", String(entry(id).state === item.key));
-            node.addEventListener("click", () => {
-                const next = entry(id).state === item.key ? "" : item.key;
-                write(id, { state: next });
-                paint();
-                afterChange();
-            });
-            buttons.set(item.key, node);
-            actions.append(node);
-        }
-        const star = document.createElement("button");
-        star.type = "button";
-        star.dataset.star = "1";
-        star.textContent = "收藏";
-        star.title = "收藏这道题";
-        star.setAttribute("aria-pressed", String(entry(id).star));
-        star.addEventListener("click", () => {
-            write(id, { star: !entry(id).star });
-            paint();
-            afterChange();
-        });
-        actions.append(star);
 
         const area = document.createElement("textarea");
         area.placeholder = "写下思路、错因或要记住的结论（自动保存）";
         area.maxLength = 4000;
         area.value = entry(id).note;
-        area.setAttribute("aria-label", "个人做题笔记");
+        area.setAttribute("aria-label", "做题笔记");
         area.addEventListener("input", () => {
             write(id, { note: area.value });
             paint();
@@ -275,28 +243,21 @@
         hint.className = "study-hint";
         hint.setAttribute("data-memory-status", "");
 
-        panel.append(actions, area, hint);
+        panel.append(area, hint);
 
         function paint() {
             const cur = entry(id);
-            for (const [key, node] of buttons) node.setAttribute("aria-pressed", String(cur.state === key));
-            star.setAttribute("aria-pressed", String(cur.star));
             if (area.value !== cur.note) area.value = cur.note;
             if (isPaidPass()) {
                 hint.textContent = "已连接专属通行证，做题记忆会自动同步到云端。";
                 delete hint.dataset.kind;
             } else if (isFreePass()) {
-                hint.textContent = "免费版 · 进度保存在本机浏览器，可在顶部“学习进度”导出备份。";
+                hint.textContent = "免费版 · 进度保存在本机浏览器，可在「学习进度」导出备份。";
                 hint.dataset.kind = "warn";
             } else {
-                hint.textContent = "记忆只保存在本机浏览器，可在顶部“学习进度”导出备份。";
+                hint.textContent = "记忆保存在本机浏览器，可在「学习进度」导出备份。";
                 hint.dataset.kind = "warn";
             }
-        }
-
-        function afterChange() {
-            const filter = document.getElementById("memory");
-            if (filter && filter.value && typeof window.qbankRefresh === "function") window.qbankRefresh();
         }
 
         paint();
