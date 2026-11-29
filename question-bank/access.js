@@ -6,7 +6,19 @@
     const token = launch.get("key");
     const config = JSON.parse(document.getElementById("internal-config").textContent);
     const encoder = new TextEncoder();
-    const fromBase64 = value => Uint8Array.from(atob(value.replace(/-/g,"+").replace(/_/g,"/")), c=>c.charCodeAt(0));
+    const decoder = new TextDecoder();
+    const fromBase64 = value => {
+        const normalized = String(value || "").replace(/-/g, "+").replace(/_/g, "/");
+        const padded = normalized + "=".repeat((4 - (normalized.length % 4)) % 4);
+        return Uint8Array.from(atob(padded), c => c.charCodeAt(0));
+    };
+    const toBase64Url = bytes => {
+        let binary = "";
+        for (let i = 0; i < bytes.length; i += 8192) {
+            binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+        }
+        return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    };
     const grantURL = config.database + "/questionBankAccess/links/" + token + "/delivery.json";
     const cache = new Map();
     const limit = 16 * 1024 * 1024;
@@ -137,6 +149,72 @@
             additionalData:encoder.encode("hust839:" + config.release + ":" + path),
         },key,sealed.subarray(12));
     }
+    async function applyRemoteOverrides(targetBank) {
+        if (!targetBank || !Array.isArray(targetBank.questions)) return 0;
+        let overrides;
+        try {
+            const url = config.database + "/questionBankOverrides/" + encodeURIComponent(config.release) + ".json";
+            overrides = await fetchWithTimeout(url, async response => {
+                if (!response.ok) return null;
+                return await response.json();
+            }, { cache: "no-store", referrerPolicy: "no-referrer" }, 6000);
+        } catch {
+            return 0;
+        }
+        if (!overrides || typeof overrides !== "object") return 0;
+        const lookup = new Map(targetBank.questions.map(q => [q["编号"], q]));
+        let applied = 0;
+        for (const [patchKey, rec] of Object.entries(overrides)) {
+            if (!rec || typeof rec.cipher !== "string") continue;
+            try {
+                const bytes = fromBase64(rec.cipher);
+                if (bytes.length < 29) continue;
+                const plainBuf = await crypto.subtle.decrypt(
+                    {
+                        name: "AES-GCM",
+                        iv: bytes.subarray(0, 12),
+                        additionalData: encoder.encode("hust839:" + config.release + ":override:" + patchKey),
+                    },
+                    key,
+                    bytes.subarray(12)
+                );
+                const payload = JSON.parse(decoder.decode(plainBuf));
+                if (
+                    !payload ||
+                    typeof payload.id !== "string" ||
+                    toBase64Url(encoder.encode(payload.id)) !== patchKey ||
+                    !payload.patch ||
+                    typeof payload.patch !== "object" ||
+                    Array.isArray(payload.patch)
+                ) {
+                    continue;
+                }
+                const target = lookup.get(payload.id);
+                if (!target) continue;
+                let scopeTouched = false;
+                for (const [k, v] of Object.entries(payload.patch)) {
+                    if (v === null) delete target[k];
+                    else target[k] = v;
+                    if (k === "有没有可能考" || k === "是否考察过") scopeTouched = true;
+                }
+                if (scopeTouched && targetBank.index && typeof targetBank.index === "object") {
+                    const syncList = (keyName, match) => {
+                        const arr = targetBank.index[keyName];
+                        if (!Array.isArray(arr)) return;
+                        const pos = arr.indexOf(payload.id);
+                        if (match && pos === -1) arr.push(payload.id);
+                        else if (!match && pos !== -1) arr.splice(pos, 1);
+                    };
+                    syncList("备考范围内且未见同考点实考", target["有没有可能考"] === "可能考" && target["是否考察过"] === "未见实考");
+                    syncList("实考过但排除出备考", target["有没有可能考"] === "不可能考" && target["是否考察过"] === "本题实考");
+                }
+                applied++;
+            } catch {
+                // 单条解密失败静默跳过，避免阻断学生正常进入题库
+            }
+        }
+        return applied;
+    }
     try {
         let grant;
         if (linkMode) {
@@ -151,8 +229,14 @@
         key = await crypto.subtle.importKey("raw",fromBase64(grant.key),{name:"AES-GCM"},false,["decrypt"]);
         const raw = await decrypt(config.indexPath || "index");
         const stream = new Blob([raw]).stream().pipeThrough(new DecompressionStream("gzip"));
-        const text = await new Response(stream).text();
+        let text = await new Response(stream).text();
         bank = JSON.parse(text);
+        try {
+            const changed = await applyRemoteOverrides(bank);
+            if (changed > 0) text = JSON.stringify(bank);
+        } catch {
+            // 拉取在线补丁失败不影响题库正常打开
+        }
         // 链接模式保留 key 参数以便刷新；账号模式的定位参数只带题目 id
         window.questionBankHash = id => "#" + (linkMode
             ? new URLSearchParams({key:token,q:id})

@@ -1,5 +1,27 @@
 {
   "rules": {
+  "questionBankOverrides": {
+    "$release": {
+      ".read": true,
+      ".write": "auth != null && auth.token.email === '1843499931@qq.com'",
+      ".validate": "$release.matches(/^internal-v[0-9]+$/)",
+      "$patchKey": {
+        ".validate": "newData.val() === null || ($patchKey.matches(/^[A-Za-z0-9_-]{1,180}$/) && newData.hasChildren(['cipher','updatedAt']))",
+        "cipher": {
+          ".validate": "newData.isString() && newData.val().length > 20 && newData.val().length <= 160000"
+        },
+        "updatedAt": {
+          ".validate": "newData.isNumber()"
+        },
+        "updatedBy": {
+          ".validate": "newData.isString() && newData.val().length <= 120"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    }
+  },
   "questionBankAccess": {
     "settings": {
       ".read": "auth != null && auth.token.email === '1843499931@qq.com'"
