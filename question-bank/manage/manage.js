@@ -502,23 +502,40 @@ async function loadPersonalPasses() {
             ? "已停用"
             : (Number.isFinite(entry.validUntil) ? date.format(entry.validUntil) : "—");
         const controls = row.insertCell();
-        if (entry.revoked) continue;
-        controls.append(action("复制链接", () => copy(personalPassLink(code))));
-        controls.append(action("重置设备", async () => {
-            if (!confirm("解除此通行证的全部设备绑定，并结束当前会话？")) return;
+        if (!entry.revoked) {
+            controls.append(action("复制链接", () => copy(personalPassLink(code))));
+            controls.append(action("重置设备", async () => {
+                if (!confirm("解除此通行证的全部设备绑定，并结束当前会话？")) return;
+                try {
+                    await personalPassAPI(code, "PATCH", {devices: null, lease: null});
+                    await loadPersonalPasses();
+                    notice("设备绑定已重置。");
+                } catch (error) { notice(error.message); }
+            }));
+            controls.append(action("停用", async () => {
+                if (!confirm("停用此通行证？")) return;
+                try {
+                    await personalPassAPI(code, "PATCH", {revoked: true, lease: null});
+                    await loadPersonalPasses();
+                    notice("个人通行证已停用。");
+                } catch (error) { notice(error.message); }
+            }, "danger"));
+        }
+        controls.append(action("删除", async () => {
+            const labelText = entry.label || "（无备注）";
+            const tip = entry.revoked
+                ? `确认彻底删除已停用的通行证「${labelText}」记录？`
+                : `删除后该通行证立即失效且无法恢复（含云端做题进度）。确认删除「${labelText}」？`;
+            if (!confirm(tip)) return;
             try {
-                await personalPassAPI(code, "PATCH", {devices: null, lease: null});
+                await personalPassAPI(code, "DELETE");
+                const idx = recentPassCodes.indexOf(code);
+                if (idx !== -1) recentPassCodes.splice(idx, 1);
                 await loadPersonalPasses();
-                notice("设备绑定已重置。");
-            } catch (error) { notice(error.message); }
-        }));
-        controls.append(action("停用", async () => {
-            if (!confirm("停用此通行证？")) return;
-            try {
-                await personalPassAPI(code, "PATCH", {revoked: true, lease: null});
-                await loadPersonalPasses();
-                notice("个人通行证已停用。");
-            } catch (error) { notice(error.message); }
+                notice("已删除该个人通行证。");
+            } catch (error) {
+                notice("删除失败：" + error.message);
+            }
         }, "danger"));
     }
 }
