@@ -5,11 +5,62 @@ const alias = config.ownerEmail;
 const date = new Intl.DateTimeFormat("zh-CN",{
     timeZone:"Asia/Shanghai",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",
 });
+const SESSION_STORE = "hust839-admin-session";
+const SESSION_TTL_MS = 30 * 60 * 1000;
 let session, refreshTask, settings;
+let rowsTimer = null;
+let expiryTimer = null;
 let currentLink = "";
 let links = {};
+const recentPassCodes = [];
 const signURL = "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=" + encodeURIComponent(config.apiKey);
 function notice(text) { $("status").textContent = text; }
+
+function saveSession(s) {
+    try {
+        localStorage.setItem(SESSION_STORE, JSON.stringify(s));
+    } catch {}
+}
+function clearSession() {
+    try {
+        localStorage.removeItem(SESSION_STORE);
+    } catch {}
+}
+function readSavedSession() {
+    try {
+        const saved = JSON.parse(localStorage.getItem(SESSION_STORE) || "null");
+        if (!saved || typeof saved !== "object") return null;
+        if (saved.email !== alias || !saved.id || !saved.refresh) return null;
+        if (!Number.isFinite(saved.sessionExpiresAt) || saved.sessionExpiresAt <= Date.now()) {
+            clearSession();
+            return null;
+        }
+        return saved;
+    } catch {
+        clearSession();
+        return null;
+    }
+}
+function expireSession(message) {
+    clearSession();
+    if (rowsTimer) { clearInterval(rowsTimer); rowsTimer = null; }
+    if (expiryTimer) { clearTimeout(expiryTimer); expiryTimer = null; }
+    session = null;
+    $("manage").hidden = true;
+    $("exit").hidden = true;
+    $("login").hidden = false;
+    notice(message || "登录会话已满 30 分钟，请重新登录。");
+}
+function enterManageMode() {
+    $("login").hidden = true;
+    $("manage").hidden = false;
+    $("exit").hidden = false;
+    if (rowsTimer) clearInterval(rowsTimer);
+    rowsTimer = setInterval(() => { showRows(); }, 60000);
+    if (expiryTimer) clearTimeout(expiryTimer);
+    const remaining = Math.max(0, (session?.sessionExpiresAt || 0) - Date.now());
+    expiryTimer = setTimeout(() => expireSession(), remaining);
+}
 
 // 把 Firebase 的错误码翻译成能照着修的中文，避免一律“口令有误”让人无从下手
 const LOGIN_ERRORS = {
@@ -29,15 +80,29 @@ function loginError(code) {
 // 把正在使用的登录邮箱直接显示出来，避免误以为是别的账号
 $("sign-in-as").textContent = "登录账号：" + alias;
 async function token() {
+    if (!session || Date.now() >= session.sessionExpiresAt) {
+        expireSession();
+        throw new Error("登录会话已满 30 分钟，请重新登录。");
+    }
     if (session.until - Date.now() > 60000) return session.id;
     if (!refreshTask) refreshTask = (async()=>{
         const reply = await fetch("https://securetoken.googleapis.com/v1/token?key=" + encodeURIComponent(config.apiKey),{
             method:"POST",body:new URLSearchParams({grant_type:"refresh_token",refresh_token:session.refresh}),
             cache:"no-store",referrerPolicy:"no-referrer",
         });
-        if (!reply.ok) throw new Error("登录已失效，请重新登录。");
+        if (!reply.ok) {
+            expireSession("登录已失效，请重新登录。");
+            throw new Error("登录已失效，请重新登录。");
+        }
         const d = await reply.json();
-        session = {id:d.id_token,refresh:d.refresh_token,until:Date.now()+1000*Number(d.expires_in)};
+        session = {
+            id: d.id_token,
+            refresh: d.refresh_token,
+            until: Date.now() + 1000 * Number(d.expires_in),
+            sessionExpiresAt: session.sessionExpiresAt,
+            email: alias,
+        };
+        saveSession(session);
         return session.id;
     })().finally(()=>{refreshTask=null;});
     return refreshTask;
@@ -388,23 +453,54 @@ $("ai-review-run")?.addEventListener("click", async () => {
     }
 });
 
+function setTableMessage(tbody, colSpan, text) {
+    tbody.replaceChildren();
+    const cell = tbody.insertRow().insertCell();
+    cell.colSpan = colSpan;
+    cell.textContent = text;
+}
+
 async function loadPersonalPasses() {
     const host = $("personal-pass-rows");
     if (!personalPassForm) return;
     const passes = await personalPassAPI("") || {};
     host.replaceChildren();
-    for (const [code, entry] of Object.entries(passes)) {
+    const now = Date.now();
+    const entries = Object.entries(passes)
+        .filter(([, entry]) => entry && typeof entry === "object")
+        .sort(([codeA, a], [codeB, b]) => {
+            const idxA = recentPassCodes.indexOf(codeA);
+            const idxB = recentPassCodes.indexOf(codeB);
+            if (idxA !== -1 || idxB !== -1) {
+                if (idxA === -1) return 1;
+                if (idxB === -1) return -1;
+                return idxA - idxB;
+            }
+            const activeA = !a.revoked && Number(a.validUntil) > now ? 1 : 0;
+            const activeB = !b.revoked && Number(b.validUntil) > now ? 1 : 0;
+            if (activeA !== activeB) return activeB - activeA;
+            return (Number(b.validUntil) || 0) - (Number(a.validUntil) || 0);
+        });
+    if (!entries.length) {
+        setTableMessage(host, 5, "还没有个人通行证。");
+        return;
+    }
+    for (const [code, entry] of entries) {
         const row = host.insertRow();
-        row.insertCell().textContent = entry.label;
+        row.insertCell().textContent = entry.label || "（无备注）";
         const tier = entry.delivery?.["~"]?.tier === "free" ? "free" : "paid";
         const tierCell = row.insertCell();
         const tierBadge = document.createElement("span");
         tierBadge.className = "badge " + tier;
         tierBadge.textContent = tier === "free" ? "免费·本地" : "付费·云同步";
         tierCell.append(tierBadge);
-        const devices = Object.values(entry.devices || {}).filter(device => device.released === false);
+        const devices = Object.values(entry.devices || {}).filter(
+            device => device && typeof device === "object" && device.released === false
+        );
         row.insertCell().textContent = devices.length + " / 2";
-        row.insertCell().textContent = entry.revoked ? "已停用" : date.format(entry.validUntil);
+        row.insertCell().textContent = entry.revoked
+            ? "已停用"
+            : (Number.isFinite(entry.validUntil) ? date.format(entry.validUntil) : "—");
         const controls = row.insertCell();
         if (entry.revoked) continue;
         controls.append(action("复制链接", () => copy(personalPassLink(code))));
@@ -439,6 +535,7 @@ personalPassForm?.addEventListener("submit", async event => {
     const label = $("personal-pass-label").value.trim() || (tier === "free" ? "学生免费试用" : "题库试用");
     const output = $("personal-pass-output");
     const generated = [];
+    let generateError = null;
     button.disabled = true;
     try {
         for (let index = 0; index < count; index++) {
@@ -449,27 +546,42 @@ personalPassForm?.addEventListener("submit", async event => {
                 revoked: false,
                 delivery: {"~": {release: settings.release, key: settings.key, tier}}
             });
+            recentPassCodes.unshift(code);
             generated.push(personalPassLink(code));
         }
         notice("已生成 " + generated.length + " 份" + (tier === "free" ? "免费" : "付费") + "个人通行证。");
-    } catch (error) { notice(error.message + "（已生成 " + generated.length + " 份）"); }
-    finally {
+    } catch (error) {
+        generateError = error;
+        notice(error.message + "（已生成 " + generated.length + " 份）");
+    } finally {
         if (generated.length) {
             output.value = generated.join("\n");
             output.hidden = false;
         }
-        await loadPersonalPasses().catch(() => {});
+        try {
+            await loadPersonalPasses();
+        } catch (err) {
+            console.error("[loadPersonalPasses]", err);
+            const prefix = generateError ? (generateError.message + "；且") : "通行证已生成，但";
+            notice(prefix + "刷新列表失败：" + (err?.message || "请手动刷新页面"));
+        }
         button.disabled = false;
     }
 });
 
 async function load() {
     await loadLinks();
-    await loadPersonalPasses().catch(() => {
-        if (personalPassForm) $("personal-pass-rows").textContent = "个人通行证规则尚未启用。";
+    await loadPersonalPasses().catch(err => {
+        console.error("[loadPersonalPasses]", err);
+        if (personalPassForm) {
+            setTableMessage($("personal-pass-rows"), 5, err?.message || "个人通行证列表加载失败。");
+        }
     });
-    await loadApplications().catch(() => {
-        if ($("app-pending-rows")) $("app-pending-rows").textContent = "学生证审核规则尚未启用（请先更新 database.rules.json）。";
+    await loadApplications().catch(err => {
+        console.error("[loadApplications]", err);
+        if ($("app-pending-rows")) {
+            setTableMessage($("app-pending-rows"), 5, "学生证审核规则尚未启用（请先更新 database.rules.json）。");
+        }
     });
 }
 
@@ -497,14 +609,20 @@ $("sign-in").addEventListener("submit",async event=>{
             throw new Error(loginError(code) + "（账号：" + alias + "）");
         }
         const d=await r.json();
-        session={id:d.idToken,refresh:d.refreshToken,until:Date.now()+1000*Number(d.expiresIn)};
+        const now=Date.now();
+        session={
+            id:d.idToken,
+            refresh:d.refreshToken,
+            until:now+1000*Number(d.expiresIn),
+            sessionExpiresAt:now+SESSION_TTL_MS,
+            email:alias,
+        };
+        saveSession(session);
         await load();
-        $("login").hidden=true;
-        $("manage").hidden=false;
-        $("exit").hidden=false;
+        enterManageMode();
         notice("");
-        setInterval(()=>{ showRows(); },60000);
     } catch(e) {
+        clearSession();
         session=null;
         notice(e.message);
     } finally { go.disabled=false; }
@@ -534,4 +652,25 @@ $("create").addEventListener("submit",async event=>{
 });
 $("copy-current").addEventListener("click",()=>copy(currentLink,"已复制内部链接。"));
 
-$("exit").addEventListener("click",()=>location.reload());
+$("exit").addEventListener("click",()=>{
+    clearSession();
+    if (rowsTimer) { clearInterval(rowsTimer); rowsTimer = null; }
+    if (expiryTimer) { clearTimeout(expiryTimer); expiryTimer = null; }
+    session = null;
+    location.reload();
+});
+
+(async function restoreSession() {
+    const saved = readSavedSession();
+    if (!saved) return;
+    session = saved;
+    $("login").hidden = true;
+    notice("正在恢复登录会话…");
+    try {
+        await load();
+        enterManageMode();
+        notice("");
+    } catch (e) {
+        expireSession("上次登录已失效，请重新登录。");
+    }
+})();
