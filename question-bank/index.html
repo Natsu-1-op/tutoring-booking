@@ -368,13 +368,13 @@ header button,.header-menu>summary{font-size:12px;padding:6px 9px;line-height:1.
 <dialog id="exam-dialog"><header><h2 id="exam-dialog-title">839 模拟组卷</h2><form method="dialog"><button aria-label="关闭模拟组卷">关闭</button></form></header><div class="dialog-body">
 <div id="exam-setup-view">
 <div class="exam-presets" id="exam-presets">
-<button type="button" data-preset="std839" aria-pressed="true">839 标准卷（18题 / 150分 / 180分钟）</button>
-<button type="button" data-preset="quick10" aria-pressed="false">考前速测卷（9题 / 85分 / 60分钟）</button>
+<button type="button" data-preset="std839" aria-pressed="true">839 标准卷（22题 / 140分 / 180分钟）</button>
+<button type="button" data-preset="quick10" aria-pressed="false">考前速测卷（10题 / 78分 / 60分钟）</button>
 <button type="button" data-preset="custom" aria-pressed="false">自定义配置</button>
 </div>
 <div class="exam-grid">
-<label>单选题数（5分）<span id="pool-单选" class="subtle"></span><input type="number" id="exam-cnt-单选" min="0" max="50" value="5"></label>
-<label>填空题数（5分）<span id="pool-填空" class="subtle"></span><input type="number" id="exam-cnt-填空" min="0" max="50" value="6"></label>
+<label>单选题数（3分）<span id="pool-单选" class="subtle"></span><input type="number" id="exam-cnt-单选" min="0" max="50" value="5"></label>
+<label>填空题数（3分）<span id="pool-填空" class="subtle"></span><input type="number" id="exam-cnt-填空" min="0" max="50" value="10"></label>
 <label>简答题数（10/15分）<span id="pool-简答" class="subtle"></span><input type="number" id="exam-cnt-简答" min="0" max="50" value="4"></label>
 <label>计算题数（15分）<span id="pool-计算" class="subtle"></span><input type="number" id="exam-cnt-计算" min="0" max="50" value="3"></label>
 <label>学科配比<select id="exam-subject"><option value="">839 标准配比（双科）</option><option value="物理光学">仅物理光学</option><option value="激光原理">仅激光原理</option></select></label>
@@ -2379,7 +2379,7 @@ function estimateExamScore(reqs, subject) {
     let totalQ = 0, totalPt = 0;
     for (const { t, need } of reqs) {
         totalQ += need;
-        if (t === "单选" || t === "填空") totalPt += need * 5;
+        if (t === "单选" || t === "填空") totalPt += need * 3;
         else if (t === "计算") totalPt += need * 15;
         else if (t === "简答") {
             const sp = examTypeSplit(t, need, subject);
@@ -2415,7 +2415,7 @@ function updateExamPoolLabels() {
         const { totalQ, totalPt } = estimateExamScore(reqs, subject);
         const modeNote = subject
             ? "仅限「" + subject + "」"
-            : "选填全物光(5分) · 简答1物光15分+激光前10末15 · 计算1物光+激光(15分) · 激光考点不重复";
+            : "选填全物光(3分) · 简答1物光15分+激光前10末15 · 计算1物光+激光(15分) · 激光考点不重复";
         sumEl.textContent = "预计共 " + totalQ + " 题 · 满分 " + totalPt + " 分（" + modeNote + "）";
     }
 }
@@ -2481,8 +2481,8 @@ function computeExamScores(ids) {
         const q = lookup.get(id);
         const qt = q?.["题型"] || "";
         if (qt === "单选" || qt === "填空") {
-            scores.set(id, 5);
-            totalScore += 5;
+            scores.set(id, 3);
+            totalScore += 3;
         } else if (qt === "计算") {
             scores.set(id, 15);
             totalScore += 15;
@@ -2677,12 +2677,12 @@ function applyExamPreset(name) {
         btn.setAttribute("aria-pressed", String(btn.dataset.preset === name));
     }
     if (name === "std839") {
-        $("exam-cnt-单选").value = 5; $("exam-cnt-填空").value = 6;
+        $("exam-cnt-单选").value = 5; $("exam-cnt-填空").value = 10;
         $("exam-cnt-简答").value = 4; $("exam-cnt-计算").value = 3;
         $("exam-subject").value = "";
         $("exam-minutes").value = 180;
     } else if (name === "quick10") {
-        $("exam-cnt-单选").value = 2; $("exam-cnt-填空").value = 3;
+        $("exam-cnt-单选").value = 2; $("exam-cnt-填空").value = 4;
         $("exam-cnt-简答").value = 2; $("exam-cnt-计算").value = 2;
         $("exam-subject").value = "";
         $("exam-minutes").value = 60;
@@ -2820,6 +2820,7 @@ try {
 <script src="ai-tutor.js?v=20261123-ai-2"></script>
 <script src="boot.js?v=20261129-full-1" data-access="access.js?v=20261129-full-1" data-personal-pass="personal-pass.js?v=20261129-full-1"></script></body>
 </html>
+
 
 
 
