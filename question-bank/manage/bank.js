@@ -65,6 +65,7 @@
     let currentId = "";
     let draftQuestion = null;
     let rawJsonDirty = false;
+    let jsonFieldsDirty = false;
     let katexLoader = null;
     const activeAssetUrls = [];
 
@@ -206,6 +207,17 @@
         return reply.json();
     }
 
+    async function resolveIndexPathFromStudentPage() {
+        const resp = await fetch("../index.html", { cache: "no-store" });
+        if (!resp.ok) throw new Error("无法从 ../index.html 解析 indexPath。");
+        const html = await resp.text();
+        const m = html.match(/id="internal-config">([^<]+)<\/script>/);
+        if (!m) throw new Error("未在 ../index.html 中找到 internal-config。");
+        const ic = JSON.parse(m[1]);
+        if (!ic.indexPath) throw new Error("internal-config 缺少 indexPath。");
+        return ic.indexPath;
+    }
+
     async function resolveReleaseConfig() {
         const settings = await requestDB("questionBankAccess/settings");
         if (!settings?.key || !settings?.release) {
@@ -214,14 +226,7 @@
         release = settings.release;
         rawKey = settings.key;
         if (!indexPath) {
-            const resp = await fetch("../index.html", { cache: "no-store" });
-            if (!resp.ok) throw new Error("无法从 ../index.html 解析 indexPath。");
-            const html = await resp.text();
-            const m = html.match(/id="internal-config">([^<]+)<\/script>/);
-            if (!m) throw new Error("未在 ../index.html 中找到 internal-config。");
-            const ic = JSON.parse(m[1]);
-            indexPath = ic.indexPath || "";
-            if (!indexPath) throw new Error("internal-config 缺少 indexPath。");
+            indexPath = await resolveIndexPathFromStudentPage();
         }
     }
 
@@ -247,7 +252,15 @@
         await resolveReleaseConfig();
         aesKey = await overridesApi.importOverrideKey(rawKey, ["encrypt", "decrypt"]);
 
-        const rawBuf = await decryptAssetBytes(indexPath);
+        let rawBuf;
+        try {
+            rawBuf = await decryptAssetBytes(indexPath);
+        } catch (firstErr) {
+            const latestPath = await resolveIndexPathFromStudentPage().catch(() => "");
+            if (!latestPath || latestPath === indexPath) throw firstErr;
+            indexPath = latestPath;
+            rawBuf = await decryptAssetBytes(indexPath);
+        }
         const stream = new Blob([rawBuf]).stream().pipeThrough(new DecompressionStream("gzip"));
         const text = await new Response(stream).text();
         bank = JSON.parse(text);
@@ -314,7 +327,7 @@
 
     function isDraftDirty() {
         if (!currentId || !draftQuestion) return false;
-        if (rawJsonDirty) return true;
+        if (rawJsonDirty || jsonFieldsDirty) return true;
         const saved = workingMap.get(currentId);
         return !deepEqual(draftQuestion, saved);
     }
@@ -469,6 +482,7 @@
             el.value = JSON.stringify(val, null, 2);
         }
 
+        jsonFieldsDirty = false;
         syncRawJsonView();
         updateStemPreview(false);
         updateDirtyIndicator();
@@ -576,6 +590,7 @@
         try {
             const parsed = raw ? JSON.parse(raw) : deepClone(item.fallback);
             assignOptionalAware(item.key, parsed);
+            jsonFieldsDirty = false;
             syncRawJsonView();
             updateDirtyIndicator();
             return true;
@@ -607,6 +622,7 @@
                 throw new Error(`「${item.key}」不是合法的 JSON：${err.message}`);
             }
         }
+        jsonFieldsDirty = false;
         syncRawJsonView();
         updateDirtyIndicator();
     }
@@ -659,6 +675,9 @@
         const qid = q["编号"];
         if (Array.isArray(bank.scans?.[qid])) {
             for (const k of bank.scans[qid]) keys.add(k);
+        }
+        if (Array.isArray(bank.figures?.[qid])) {
+            for (const k of bank.figures[qid]) keys.add(k);
         }
         if (Array.isArray(q["配图文件"])) {
             for (const f of q["配图文件"]) {
@@ -942,6 +961,10 @@
     for (const item of JSON_FIELDS) {
         const el = $("json-" + item.key);
         if (!el) continue;
+        el.addEventListener("input", () => {
+            jsonFieldsDirty = true;
+            updateDirtyIndicator();
+        });
         el.addEventListener("change", () => {
             if (updateJsonField(item)) setStatus("", "");
         });
