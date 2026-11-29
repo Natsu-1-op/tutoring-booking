@@ -368,22 +368,23 @@ header button,.header-menu>summary{font-size:12px;padding:6px 9px;line-height:1.
 <dialog id="exam-dialog"><header><h2 id="exam-dialog-title">839 模拟组卷</h2><form method="dialog"><button aria-label="关闭模拟组卷">关闭</button></form></header><div class="dialog-body">
 <div id="exam-setup-view">
 <div class="exam-presets" id="exam-presets">
-<button type="button" data-preset="std839" aria-pressed="true">839 标准卷（22题 / 180分钟）</button>
-<button type="button" data-preset="quick10" aria-pressed="false">考前速测卷（10题 / 60分钟）</button>
+<button type="button" data-preset="std839" aria-pressed="true">839 标准卷（18题 / 150分 / 180分钟）</button>
+<button type="button" data-preset="quick10" aria-pressed="false">考前速测卷（9题 / 85分 / 60分钟）</button>
 <button type="button" data-preset="custom" aria-pressed="false">自定义配置</button>
 </div>
 <div class="exam-grid">
-<label>单选题数 <span id="pool-单选" class="subtle"></span><input type="number" id="exam-cnt-单选" min="0" max="50" value="5"></label>
-<label>填空题数 <span id="pool-填空" class="subtle"></span><input type="number" id="exam-cnt-填空" min="0" max="50" value="10"></label>
-<label>简答题数 <span id="pool-简答" class="subtle"></span><input type="number" id="exam-cnt-简答" min="0" max="50" value="4"></label>
-<label>计算题数 <span id="pool-计算" class="subtle"></span><input type="number" id="exam-cnt-计算" min="0" max="50" value="3"></label>
-<label>学科限定<select id="exam-subject"><option value="">双科均衡（全部）</option><option value="物理光学">仅物理光学</option><option value="激光原理">仅激光原理</option></select></label>
+<label>单选题数（5分）<span id="pool-单选" class="subtle"></span><input type="number" id="exam-cnt-单选" min="0" max="50" value="5"></label>
+<label>填空题数（5分）<span id="pool-填空" class="subtle"></span><input type="number" id="exam-cnt-填空" min="0" max="50" value="6"></label>
+<label>简答题数（10/15分）<span id="pool-简答" class="subtle"></span><input type="number" id="exam-cnt-简答" min="0" max="50" value="4"></label>
+<label>计算题数（15分）<span id="pool-计算" class="subtle"></span><input type="number" id="exam-cnt-计算" min="0" max="50" value="3"></label>
+<label>学科配比<select id="exam-subject"><option value="">839 标准配比（双科）</option><option value="物理光学">仅物理光学</option><option value="激光原理">仅激光原理</option></select></label>
 <label>限时（分钟，0为正计时）<input type="number" id="exam-minutes" min="0" max="300" value="180"></label>
 </div>
 <div class="exam-checks">
 <label><input type="checkbox" id="exam-scope-only" checked> 仅从「可能考」范围抽题</label>
 <label><input type="checkbox" id="exam-prefer-new" checked> 优先抽未掌握的题</label>
 </div>
+<p class="subtle" id="exam-score-summary" style="margin:0 0 8px;font-size:13px;line-height:1.5"></p>
 <p class="progress-msg" id="exam-setup-msg"></p>
 <div class="progress-actions"><button type="button" id="exam-start" class="action" style="background:var(--green);color:#fff;border-color:var(--green)">生成试卷并开始</button></div>
 </div>
@@ -1120,14 +1121,16 @@ function renderList() {
     $("page-next").disabled = page + 1 >= activePage();
     const rawTerms = $("search").value.trim().split(/\s+/).filter(Boolean);
     const start = page * limits;
-    const nodes = filtered.slice(start, start + limits).map(q => {
+    const nodes = filtered.slice(start, start + limits).map((q, idx) => {
         const item = element("li");
         const id = q["编号"];
         const btn = button("", () => selectQuestion(id), "result");
         btn.dataset.id = id;
         if (id === current) btn.setAttribute("aria-current", "true");
-        const top = q["年份"].length ? q["年份"].join("、") + " · " + q["原题号"] :
-            q["来源"] + " · " + q["原题号"];
+        const sc = examSession?.scores?.get(id);
+        const qNumLabel = examSession ? (examSession.reviewOnly ? "错题" : "第 " + (start + idx + 1) + " 题") + (sc ? " · " + sc + " 分" : "") + " · " : "";
+        const top = qNumLabel + (q["年份"].length ? q["年份"].join("、") + " · " + q["原题号"] :
+            q["来源"] + " · " + q["原题号"]);
         const fullSnippet = cleanStem(q["题干"] || q["检索转录"] || "").replace(/\$|\\[()[\]]/g, "").replace(/\s+/g," ");
         const snippet = sliceSnippet(fullSnippet, rawTerms);
         const snippetEl = element("span", undefined, "snippet");
@@ -1305,9 +1308,11 @@ function renderDetail(id) {
         updateFocusProgress();
         return;
     }
+    const examScore = examSession?.scores?.get(id);
     $("badges").append(...[
         element("span",q["学科"],"pill"),
         q["题型"] ? element("span",q["题型"],"pill") : null,
+        examScore ? element("span",examScore + " 分","pill yes") : null,
         element("span",q["有没有可能考"],"pill " + (q["有没有可能考"] === "不可能考" ? "no" :
             q["有没有可能考"] === "可能考" ? "yes" : ""))
     ].filter(Boolean));
@@ -2356,6 +2361,12 @@ function examCandidatePool(qtype, subject, scopeOnly) {
         (!scopeOnly || q["有没有可能考"] === "可能考")
     );
 }
+function examTypeSplit(qtype, need, subject) {
+    if (subject) return { phy: subject === "物理光学" ? need : 0, las: subject === "激光原理" ? need : 0 };
+    if (qtype === "单选" || qtype === "填空") return { phy: need, las: 0 };
+    if (need <= 1) return { phy: need, las: 0 };
+    return { phy: 1, las: need - 1 };
+}
 function shuffleArray(arr) {
     const out = arr.slice();
     for (let i = out.length - 1; i > 0; i--) {
@@ -2364,52 +2375,135 @@ function shuffleArray(arr) {
     }
     return out;
 }
+function estimateExamScore(reqs, subject) {
+    let totalQ = 0, totalPt = 0;
+    for (const { t, need } of reqs) {
+        totalQ += need;
+        if (t === "单选" || t === "填空") totalPt += need * 5;
+        else if (t === "计算") totalPt += need * 15;
+        else if (t === "简答") {
+            const sp = examTypeSplit(t, need, subject);
+            totalPt += sp.phy * 15;
+            if (sp.las > 0) totalPt += (sp.las - 1) * 10 + 15;
+        }
+    }
+    return { totalQ, totalPt };
+}
 function updateExamPoolLabels() {
     const subject = $("exam-subject")?.value || "";
     const scopeOnly = $("exam-scope-only")?.checked !== false;
-    const preferNew = $("exam-prefer-new")?.checked !== false;
+    const reqs = [];
     for (const t of EXAM_TYPES) {
+        const need = Math.max(0, Math.floor(Number($("exam-cnt-" + t)?.value) || 0));
+        reqs.push({ t, need });
         const el = $("pool-" + t);
         if (!el) continue;
-        const pool = examCandidatePool(t, subject, scopeOnly);
-        if (!preferNew) {
+        if (subject) {
+            const pool = examCandidatePool(t, subject, scopeOnly);
             el.textContent = "（可用 " + pool.length + " 题）";
+        } else if (t === "单选" || t === "填空") {
+            const phyPool = examCandidatePool(t, "物理光学", scopeOnly);
+            el.textContent = "（物理光学可用 " + phyPool.length + " 题）";
         } else {
-            let unmastered = 0;
-            for (const q of pool) {
-                const st = window.qbankStudy?.entry ? window.qbankStudy.entry(q["编号"]).state : "";
-                if (st !== "mastered") unmastered++;
-            }
-            el.textContent = "（可用 " + pool.length + " · 未掌握 " + unmastered + "）";
+            const phyPool = examCandidatePool(t, "物理光学", scopeOnly);
+            const lasPool = examCandidatePool(t, "激光原理", scopeOnly);
+            el.textContent = "（物光 " + phyPool.length + " + 激光 " + lasPool.length + "）";
         }
+    }
+    const sumEl = $("exam-score-summary");
+    if (sumEl) {
+        const { totalQ, totalPt } = estimateExamScore(reqs, subject);
+        const modeNote = subject
+            ? "仅限「" + subject + "」"
+            : "选填全物光(5分) · 简答1物光15分+激光前10末15 · 计算1物光+激光(15分) · 激光考点不重复";
+        sumEl.textContent = "预计共 " + totalQ + " 题 · 满分 " + totalPt + " 分（" + modeNote + "）";
     }
 }
-function pickBalanced(pool, need, subject, preferNew) {
+function pickSimple(pool, need, preferNew) {
     if (need <= 0) return [];
-    const tierOrder = items => {
-        if (!preferNew) return shuffleArray(items);
-        const fresh = [], done = [];
-        for (const q of items) {
-            const st = window.qbankStudy?.entry ? window.qbankStudy.entry(q["编号"]).state : "";
-            if (st === "mastered") done.push(q);
-            else fresh.push(q);
-        }
-        return shuffleArray(fresh).concat(shuffleArray(done));
-    };
-    if (subject) return tierOrder(pool).slice(0, need);
-    const phy = tierOrder(pool.filter(q => q["学科"] === "物理光学"));
-    const las = tierOrder(pool.filter(q => q["学科"] === "激光原理"));
-    const other = tierOrder(pool.filter(q => q["学科"] !== "物理光学" && q["学科"] !== "激光原理"));
-    if (!phy.length || !las.length) return tierOrder(pool).slice(0, need);
-    const halfA = Math.min(phy.length, Math.ceil(need / 2));
-    const halfB = Math.min(las.length, need - halfA);
-    const chosen = phy.slice(0, halfA).concat(las.slice(0, halfB));
-    if (chosen.length < need) {
-        const used = new Set(chosen.map(q => q["编号"]));
-        const rest = phy.slice(halfA).concat(las.slice(halfB), other).filter(q => !used.has(q["编号"]));
-        chosen.push(...rest.slice(0, need - chosen.length));
+    if (!preferNew) return shuffleArray(pool).slice(0, need);
+    const fresh = [], done = [];
+    for (const q of pool) {
+        const st = window.qbankStudy?.entry ? window.qbankStudy.entry(q["编号"]).state : "";
+        if (st === "mastered") done.push(q);
+        else fresh.push(q);
     }
-    return chosen.slice(0, need);
+    return shuffleArray(fresh).concat(shuffleArray(done)).slice(0, need);
+}
+function pickLaserUnique(pool, need, preferNew, usedLaserTags, usedLaserModsGlobal) {
+    if (need <= 0) return [];
+    const remaining = shuffleArray(pool);
+    const picked = [];
+    const usedTypeMods = new Set();
+    while (picked.length < need && remaining.length) {
+        let bestIdx = 0;
+        let bestScore = null;
+        for (let i = 0; i < remaining.length; i++) {
+            const q = remaining[i];
+            const tags = (q["考点标签"] || []).filter(Boolean);
+            const mods = (q["模块"] || []).filter(Boolean);
+            const tagOverlap = tags.reduce((acc, tg) => acc + (usedLaserTags.has(tg) ? 1 : 0), 0);
+            const typeModOverlap = mods.length && mods.every(m => usedTypeMods.has(m)) ? 1 : 0;
+            const globalModOverlap = mods.length && mods.every(m => usedLaserModsGlobal.has(m)) ? 1 : 0;
+            const mastered = preferNew && window.qbankStudy?.entry?.(q["编号"]).state === "mastered" ? 1 : 0;
+            // 优先：考点标签跨全卷不重复 -> 本题型内模块不重复 -> 覆盖尚未抽到的激光模块 -> 未掌握优先
+            const rank = [tagOverlap > 0 ? 1 : 0, tagOverlap, typeModOverlap, globalModOverlap, mastered];
+            if (!bestScore) {
+                bestScore = rank;
+                bestIdx = i;
+            } else {
+                for (let k = 0; k < rank.length; k++) {
+                    if (rank[k] !== bestScore[k]) {
+                        if (rank[k] < bestScore[k]) {
+                            bestScore = rank;
+                            bestIdx = i;
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+        const chosen = remaining.splice(bestIdx, 1)[0];
+        picked.push(chosen);
+        for (const tg of (chosen["考点标签"] || []).filter(Boolean)) usedLaserTags.add(tg);
+        for (const m of (chosen["模块"] || []).filter(Boolean)) {
+            usedTypeMods.add(m);
+            usedLaserModsGlobal.add(m);
+        }
+    }
+    return picked;
+}
+function computeExamScores(ids) {
+    const scores = new Map();
+    const laserShortIds = [];
+    let totalScore = 0;
+    for (const id of ids) {
+        const q = lookup.get(id);
+        const qt = q?.["题型"] || "";
+        if (qt === "单选" || qt === "填空") {
+            scores.set(id, 5);
+            totalScore += 5;
+        } else if (qt === "计算") {
+            scores.set(id, 15);
+            totalScore += 15;
+        } else if (qt === "简答") {
+            if (q?.["学科"] === "激光原理") {
+                laserShortIds.push(id);
+            } else {
+                scores.set(id, 15);
+                totalScore += 15;
+            }
+        } else {
+            scores.set(id, 10);
+            totalScore += 10;
+        }
+    }
+    for (let i = 0; i < laserShortIds.length; i++) {
+        const pt = i === laserShortIds.length - 1 ? 15 : 10;
+        scores.set(laserShortIds[i], pt);
+        totalScore += pt;
+    }
+    return { scores, totalScore };
 }
 function updateExamClockUI() {
     if (!examSession) return;
@@ -2421,14 +2515,16 @@ function updateExamClockUI() {
 }
 function updateExamBannerStats() {
     if (!examSession || !$("exam-banner-stats")) return;
-    let mastered = 0, wrong = 0, unmarked = 0;
+    let mastered = 0, wrong = 0, unmarked = 0, earnedScore = 0;
     for (const id of examSession.ids) {
         const st = window.qbankStudy?.entry ? window.qbankStudy.entry(id) : { state: "" };
-        if (st.state === "mastered") mastered++;
-        else if (st.state === "wrong") wrong++;
+        if (st.state === "mastered") {
+            mastered++;
+            earnedScore += examSession.scores?.get(id) || 0;
+        } else if (st.state === "wrong") wrong++;
         else unmarked++;
     }
-    $("exam-banner-stats").textContent = "共 " + examSession.ids.length + " 题 · 已掌握 " + mastered + " · 错题 " + wrong + " · 未标记 " + unmarked;
+    $("exam-banner-stats").textContent = "共 " + examSession.ids.length + " 题 / " + examSession.totalScore + " 分 · 已掌握 " + mastered + " 题(" + earnedScore + "分) · 错题 " + wrong;
 }
 function tickExam() {
     if (!examSession || examSession.paused) return;
@@ -2449,11 +2545,25 @@ function exitExam(rerender = true) {
     if ($("exam-dialog-title")) $("exam-dialog-title").textContent = "839 模拟组卷";
     if (rerender) refresh();
 }
-function startExam(ids, title, minutes, reviewOnly = false) {
+function startExam(ids, title, minutes, reviewOnly = false, presetScores = null) {
     clearInterval(examTimerId);
     const totalSec = Math.max(0, Math.round(Number(minutes) || 0) * 60);
+    let scores, totalScore;
+    if (presetScores) {
+        scores = new Map();
+        totalScore = 0;
+        for (const id of ids) {
+            const sc = presetScores.get(id) || 0;
+            scores.set(id, sc);
+            totalScore += sc;
+        }
+    } else {
+        ({ scores, totalScore } = computeExamScores(ids));
+    }
     examSession = {
         ids: ids.slice(),
+        scores,
+        totalScore,
         title: title || "839 模拟卷",
         totalSec,
         remainingSec: totalSec,
@@ -2476,28 +2586,37 @@ function submitExam() {
     examSession.paused = true;
     if ($("exam-pause")) $("exam-pause").textContent = "继续";
     updateExamClockUI();
-    let mastered = 0, wrong = 0, unmarked = 0;
+    let mastered = 0, wrong = 0, unmarked = 0, earnedScore = 0;
     const wrongIds = [];
     const byType = new Map();
     for (const id of examSession.ids) {
         const q = lookup.get(id);
         const qt = q?.["题型"] || "未分类";
+        const sc = examSession.scores?.get(id) || 0;
         let rec = byType.get(qt);
-        if (!rec) { rec = { total: 0, mastered: 0, wrong: 0 }; byType.set(qt, rec); }
+        if (!rec) { rec = { total: 0, mastered: 0, wrong: 0, fullScore: 0, gotScore: 0 }; byType.set(qt, rec); }
         rec.total++;
+        rec.fullScore += sc;
         const st = window.qbankStudy?.entry ? window.qbankStudy.entry(id) : { state: "" };
-        if (st.state === "mastered") { mastered++; rec.mastered++; }
-        else if (st.state === "wrong") { wrong++; rec.wrong++; wrongIds.push(id); }
-        else unmarked++;
+        if (st.state === "mastered") {
+            mastered++;
+            rec.mastered++;
+            earnedScore += sc;
+            rec.gotScore += sc;
+        } else if (st.state === "wrong") {
+            wrong++;
+            rec.wrong++;
+            wrongIds.push(id);
+        } else unmarked++;
     }
     const viewEl = $("exam-result-view");
     const setupEl = $("exam-setup-view");
     const statsGrid = element("div", undefined, "stats-grid");
     for (const [label, val] of [
         ["实际用时", formatExamClock(examSession.elapsedSec)],
+        ["预估得分", earnedScore + " / " + examSession.totalScore],
         ["已掌握", mastered + " / " + examSession.ids.length],
         ["错题待重做", String(wrong)],
-        ["未标记", String(unmarked)],
     ]) {
         const card = element("div", undefined, "stat-card");
         card.append(element("strong", val), element("span", label));
@@ -2507,7 +2626,7 @@ function submitExam() {
     for (const [qt, rec] of byType) {
         const row = element("div", undefined, "mastery-item");
         const left = element("div");
-        left.append(element("strong", qt));
+        left.append(element("strong", qt + "（" + rec.gotScore + " / " + rec.fullScore + " 分）"));
         const bar = element("div", undefined, "mastery-bar");
         const fill = document.createElement("i");
         fill.style.width = rec.total ? (rec.mastered / rec.total * 100).toFixed(1) + "%" : "0%";
@@ -2518,8 +2637,9 @@ function submitExam() {
     }
     const actions = element("div", undefined, "progress-actions");
     const reviewBtn = button("错题复盘（" + wrongIds.length + " 题）", () => {
+        const prevScores = examSession.scores;
         $("exam-dialog").close();
-        if (wrongIds.length) startExam(wrongIds, examSession.title, 0, true);
+        if (wrongIds.length) startExam(wrongIds, examSession.title, 0, true, prevScores);
     });
     reviewBtn.disabled = !wrongIds.length;
     if (wrongIds.length) {
@@ -2557,12 +2677,14 @@ function applyExamPreset(name) {
         btn.setAttribute("aria-pressed", String(btn.dataset.preset === name));
     }
     if (name === "std839") {
-        $("exam-cnt-单选").value = 5; $("exam-cnt-填空").value = 10;
+        $("exam-cnt-单选").value = 5; $("exam-cnt-填空").value = 6;
         $("exam-cnt-简答").value = 4; $("exam-cnt-计算").value = 3;
+        $("exam-subject").value = "";
         $("exam-minutes").value = 180;
     } else if (name === "quick10") {
-        $("exam-cnt-单选").value = 3; $("exam-cnt-填空").value = 4;
-        $("exam-cnt-简答").value = 2; $("exam-cnt-计算").value = 1;
+        $("exam-cnt-单选").value = 2; $("exam-cnt-填空").value = 3;
+        $("exam-cnt-简答").value = 2; $("exam-cnt-计算").value = 2;
+        $("exam-subject").value = "";
         $("exam-minutes").value = 60;
     }
     if ($("exam-setup-msg")) $("exam-setup-msg").textContent = "";
@@ -2600,11 +2722,30 @@ $("exam-start")?.addEventListener("click", () => {
     }
     const shortages = [];
     const selectedIds = [];
+    const usedLaserTags = new Set();
+    const usedLaserModsGlobal = new Set();
     for (const { t, need } of reqs) {
         if (!need) continue;
-        const pool = examCandidatePool(t, subject, scopeOnly);
-        if (pool.length < need) shortages.push(t + "（需 " + need + "，可用 " + pool.length + "）");
-        else selectedIds.push(...pickBalanced(pool, need, subject, preferNew).map(q => q["编号"]));
+        if (subject) {
+            const pool = examCandidatePool(t, subject, scopeOnly);
+            if (pool.length < need) {
+                shortages.push(t + "（" + subject + " 需 " + need + "，可用 " + pool.length + "）");
+            } else if (subject === "激光原理") {
+                selectedIds.push(...pickLaserUnique(pool, need, preferNew, usedLaserTags, usedLaserModsGlobal).map(q => q["编号"]));
+            } else {
+                selectedIds.push(...pickSimple(pool, need, preferNew).map(q => q["编号"]));
+            }
+            continue;
+        }
+        const split = examTypeSplit(t, need, "");
+        const phyPool = examCandidatePool(t, "物理光学", scopeOnly);
+        const lasPool = examCandidatePool(t, "激光原理", scopeOnly);
+        if (split.phy > phyPool.length) shortages.push(t + "物理光学（需 " + split.phy + "，可用 " + phyPool.length + "）");
+        if (split.las > lasPool.length) shortages.push(t + "激光原理（需 " + split.las + "，可用 " + lasPool.length + "）");
+        if (split.phy <= phyPool.length && split.las <= lasPool.length) {
+            if (split.phy > 0) selectedIds.push(...pickSimple(phyPool, split.phy, preferNew).map(q => q["编号"]));
+            if (split.las > 0) selectedIds.push(...pickLaserUnique(lasPool, split.las, preferNew, usedLaserTags, usedLaserModsGlobal).map(q => q["编号"]));
+        }
     }
     if (shortages.length) {
         msgEl.textContent = "当前题池数量不足：" + shortages.join("；") + "。请减少题数或放宽范围。";
@@ -2674,10 +2815,11 @@ try {
 
 };</script>
 
-<script type="application/json" id="internal-config">{"release": "internal-v2", "database": "https://class-optic-default-rtdb.asia-southeast1.firebasedatabase.app", "indexPath": "index-ca0fd831a06914c4", "apiKey": "AIzaSyB6EbZElw7ahDN5rOK-keWlgr9JInVbnN4", "authDomain": "class-optic.firebaseapp.com"}</script>
-<script src="study.js?v=20261128-ux-1"></script>
+<script type="application/json" id="internal-config">{"release": "internal-v2", "database": "https://class-optic-default-rtdb.asia-southeast1.firebasedatabase.app", "indexPath": "index-3ec15685efdd3f05", "apiKey": "AIzaSyB6EbZElw7ahDN5rOK-keWlgr9JInVbnN4", "authDomain": "class-optic.firebaseapp.com"}</script>
+<script src="study.js?v=20261129-full-1"></script>
 <script src="ai-tutor.js?v=20261123-ai-2"></script>
-<script src="boot.js?v=20261128-ux-1" data-access="access.js?v=20261128-ux-1" data-personal-pass="personal-pass.js?v=20261128-ux-1"></script></body>
+<script src="boot.js?v=20261129-full-1" data-access="access.js?v=20261129-full-1" data-personal-pass="personal-pass.js?v=20261129-full-1"></script></body>
 </html>
+
 
 
