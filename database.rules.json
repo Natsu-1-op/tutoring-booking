@@ -22,6 +22,21 @@
       }
     }
   },
+  "bankQuestionFeedback": {
+    ".read": "auth != null && auth.token.email === '1843499931@qq.com'",
+    ".indexOn": ["status", "createdAt"],
+    "$fbId": {
+      ".write": "(auth != null && auth.token.email === '1843499931@qq.com') || (!data.exists() && newData.exists() && newData.child('status').val() === 'open' && !newData.child('resolvedAt').exists())",
+      ".validate": "newData.val() === null || ($fbId.matches(/^[A-Za-z0-9_-]{16,36}$/) && newData.hasChildren(['qid','category','detail','status','createdAt']))",
+      "qid": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 120" },
+      "category": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 30" },
+      "detail": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 1000" },
+      "status": { ".validate": "newData.isString() && (newData.val() === 'open' || newData.val() === 'resolved')" },
+      "createdAt": { ".validate": "newData.isNumber() && ((data.exists() && newData.val() === data.val()) || (!data.exists() && newData.val() >= now - 120000 && newData.val() <= now + 120000))" },
+      "resolvedAt": { ".validate": "newData.isNumber()" },
+      "$other": { ".validate": false }
+    }
+  },
   "questionBankAccess": {
     "settings": {
       ".read": "auth != null && auth.token.email === '1843499931@qq.com'"

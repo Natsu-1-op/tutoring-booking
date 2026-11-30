@@ -39,6 +39,18 @@ dialog::backdrop{background:#0f172a88}
 <form id="sign-in"><label>个人口令<input type="password" id="password" autocomplete="current-password" maxlength="128" required></label><button class="primary" type="submit">登录管理</button></form>
 </section>
 <div id="manage" hidden>
+<section class="card" id="feedback-card">
+<h2>题目纠错反馈 <span id="fb-open-badge" class="badge">0 待处理</span></h2>
+<p class="muted">仅管理员后台可读，学生端无法查看任何反馈内容。</p>
+<form id="fb-toolbar" onsubmit="return false">
+<button type="button" id="fb-refresh">刷新反馈</button>
+</form>
+<div class="area"><table><thead><tr><th>提交时间</th><th>题号</th><th>类型</th><th>修改意见</th><th>操作</th></tr></thead><tbody id="fb-open-rows"></tbody></table></div>
+<details class="manage-group" style="margin-top:14px">
+<summary style="font-size:14px">已处理反馈</summary>
+<div class="area"><table><thead><tr><th>提交时间</th><th>题号</th><th>类型</th><th>修改意见</th><th>操作</th></tr></thead><tbody id="fb-done-rows"></tbody></table></div>
+</details>
+</section>
 <section class="card" id="applications-card">
 <h2>学生证免费申请审核 <span id="app-pending-badge" class="badge">0 待审</span></h2>
 <p class="muted">审核通过自动生成免费通行证（纯本机进度，不耗云同步额度）并<strong>立即删除证件原图</strong>；驳回同样自动删图。</p>
@@ -85,6 +97,6 @@ dialog::backdrop{background:#0f172a88}
 </main>
 <dialog id="photo-dialog"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><strong id="photo-dialog-title">学生证大图</strong><button type="button" id="photo-dialog-close">关闭</button></div><img id="photo-dialog-img" alt="学生证大图"></dialog>
 <script type="application/json" id="admin-config">{"apiKey": "AIzaSyB6EbZElw7ahDN5rOK-keWlgr9JInVbnN4", "database": "https://class-optic-default-rtdb.asia-southeast1.firebasedatabase.app", "ownerEmail": "1843499931@qq.com"}</script>
-<script src="manage.js?v=20261129-manage-2"></script>
+<script src="manage.js?v=20261130-manage-3"></script>
 </body>
 </html>

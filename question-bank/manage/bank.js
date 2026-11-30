@@ -256,6 +256,14 @@
         );
     }
 
+    function getHashQuestionId() {
+        try {
+            return new URLSearchParams(String(location.hash || "").replace(/^#/, "")).get("q") || "";
+        } catch {
+            return "";
+        }
+    }
+
     async function loadQuestionBank() {
         setStatus("正在拉取配置并解密题库…");
         await resolveReleaseConfig();
@@ -311,7 +319,11 @@
         applyFilters();
 
         if (bank.questions.length) {
-            selectQuestion(filtered[0]?.["编号"] || bank.questions[0]["编号"], true);
+            const hashQid = getHashQuestionId();
+            const initialId = hashQid && workingMap.has(hashQid)
+                ? hashQid
+                : (filtered[0]?.["编号"] || bank.questions[0]["编号"]);
+            selectQuestion(initialId, true);
         }
         if (overrideLoadErr) {
             setStatus(`题库已加载（共 ${bank.questions.length} 题），但拉取在线补丁失败：${overrideLoadErr.message}`, "err");
@@ -1159,6 +1171,13 @@
         if ((e.ctrlKey || e.metaKey) && String(e.key || "").toLowerCase() === "s" && !$("workspace").hidden && currentId) {
             e.preventDefault();
             saveCurrentQuestion();
+        }
+    });
+
+    window.addEventListener?.("hashchange", () => {
+        const nextQid = getHashQuestionId();
+        if (nextQid && nextQid !== currentId && workingMap.has(nextQid)) {
+            selectQuestion(nextQid);
         }
     });
 

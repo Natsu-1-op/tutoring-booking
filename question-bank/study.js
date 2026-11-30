@@ -7,7 +7,15 @@
  */
 (() => {
     const STORE = "hust839-bank-memory";
+    const ADMIN_SESSION_STORE = "hust839-admin-session";
     const PUSH_DELAY = 1500;
+    const FEEDBACK_CATEGORIES = [
+        "题干错别字/漏字",
+        "公式显示有误",
+        "配图或原页有误",
+        "学科/题型/考情有误",
+        "其他修改意见",
+    ];
 
     const memory = new Map();
     const pending = new Set();
@@ -221,12 +229,211 @@
         { key: "wrong", text: "错题待重做", title: "标记为错题，加入待重做" },
     ];
 
+    function hasActiveAdminSession() {
+        try {
+            const saved = JSON.parse(localStorage.getItem(ADMIN_SESSION_STORE) || "null");
+            if (!saved || typeof saved !== "object") return false;
+            return Boolean(saved.id && saved.refresh && Number.isFinite(saved.sessionExpiresAt) && saved.sessionExpiresAt > Date.now());
+        } catch {
+            return false;
+        }
+    }
+
+    function getDatabaseUrl() {
+        try {
+            const raw = document.getElementById("internal-config")?.textContent;
+            if (!raw) return "";
+            const cfg = JSON.parse(raw);
+            return typeof cfg.database === "string" ? cfg.database.replace(/\/+$/, "") : "";
+        } catch {
+            return "";
+        }
+    }
+
+    function randomFeedbackId() {
+        const bytes = crypto.getRandomValues(new Uint8Array(18));
+        let bin = "";
+        for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+        return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    }
+
+    function ensureExtraStyles() {
+        if (document.getElementById("qbank-study-extra-css")) return;
+        const style = document.createElement("style");
+        style.id = "qbank-study-extra-css";
+        style.textContent =
+            ".study-head-tools{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}" +
+            ".study-tool-btn,.study-admin-edit{border:1px solid var(--line,#cbd5e1);border-radius:6px;padding:2px 8px;background:#f8fafc;color:#334155;font-size:12px;font-weight:500;text-decoration:none;cursor:pointer;line-height:1.5}" +
+            ".study-tool-btn:hover,.study-admin-edit:hover{background:#eff6ff;color:#1d4ed8;border-color:#93c5fd}" +
+            ".study-admin-edit{background:#eff6ff;color:#1d4ed8;border-color:#bfdbfe}" +
+            ":root[data-theme='dark'] .study-tool-btn,:root[data-theme='dark'] .study-admin-edit{background:#1e293b;border-color:#334155;color:#cbd5e1}" +
+            "#qbank-feedback-dialog{border:1px solid #cbd5e1;border-radius:10px;padding:16px;width:min(460px,calc(100vw - 24px));max-width:100%;font:inherit;color:#17243a;background:#fff}" +
+            "#qbank-feedback-dialog::backdrop{background:rgba(15,23,42,.52)}" +
+            "#qbank-feedback-dialog form{display:grid;gap:10px}" +
+            "#qbank-feedback-dialog label{display:grid;gap:4px;font-size:13px;color:#475569;font-weight:500}" +
+            "#qbank-feedback-dialog select,#qbank-feedback-dialog textarea{font:inherit;padding:7px 9px;border:1px solid #cbd5e1;border-radius:6px;width:100%;box-sizing:border-box;background:#fff;color:inherit}" +
+            "#qbank-feedback-dialog .fb-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:2px}" +
+            "#qbank-feedback-dialog button{font:inherit;padding:6px 12px;border-radius:6px;border:1px solid #cbd5e1;background:#fff;cursor:pointer}" +
+            "#qbank-feedback-dialog button.primary{background:#2563eb;border-color:#2563eb;color:#fff}" +
+            "#qbank-feedback-dialog button:disabled{opacity:.55;cursor:default}" +
+            "#qbank-feedback-status{font-size:12.5px;min-height:18px;margin:0;color:#64748b}";
+        document.head?.append(style);
+    }
+
+    function openFeedbackDialog(qid) {
+        const dbUrl = getDatabaseUrl();
+        if (!dbUrl) return;
+        ensureExtraStyles();
+        let dlg = document.getElementById("qbank-feedback-dialog");
+        if (!dlg) {
+            dlg = document.createElement("dialog");
+            dlg.id = "qbank-feedback-dialog";
+            const form = document.createElement("form");
+            form.id = "qbank-feedback-form";
+            form.noValidate = false;
+
+            const titleRow = document.createElement("div");
+            titleRow.style.cssText = "display:flex;justify-content:space-between;align-items:center;gap:8px";
+            const strong = document.createElement("strong");
+            strong.textContent = "题目纠错反馈";
+            const qidTag = document.createElement("span");
+            qidTag.id = "qbank-feedback-qid";
+            qidTag.style.cssText = "font-size:12.5px;color:#475569;font-family:ui-monospace,Consolas,monospace";
+            titleRow.append(strong, qidTag);
+
+            const catLabel = document.createElement("label");
+            catLabel.textContent = "问题类型";
+            const catSel = document.createElement("select");
+            catSel.id = "qbank-feedback-category";
+            for (const item of FEEDBACK_CATEGORIES) {
+                catSel.append(new Option(item, item));
+            }
+            catLabel.append(catSel);
+
+            const detailLabel = document.createElement("label");
+            detailLabel.textContent = "修改意见（仅管理员可见）";
+            const detailBox = document.createElement("textarea");
+            detailBox.id = "qbank-feedback-detail";
+            detailBox.rows = 4;
+            detailBox.maxLength = 1000;
+            detailBox.required = true;
+            detailBox.placeholder = "请描述哪里有误或建议如何修改…";
+            detailLabel.append(detailBox);
+
+            const statusEl = document.createElement("p");
+            statusEl.id = "qbank-feedback-status";
+
+            const actions = document.createElement("div");
+            actions.className = "fb-actions";
+            const cancelBtn = document.createElement("button");
+            cancelBtn.type = "button";
+            cancelBtn.id = "qbank-feedback-cancel";
+            cancelBtn.textContent = "取消";
+            cancelBtn.addEventListener("click", () => dlg.close?.());
+            const submitBtn = document.createElement("button");
+            submitBtn.type = "submit";
+            submitBtn.id = "qbank-feedback-submit";
+            submitBtn.className = "primary";
+            submitBtn.textContent = "提交反馈";
+            actions.append(cancelBtn, submitBtn);
+
+            form.append(titleRow, catLabel, detailLabel, statusEl, actions);
+            dlg.append(form);
+            dlg.addEventListener("click", e => {
+                if (e.target === dlg) dlg.close?.();
+            });
+            form.addEventListener("submit", async e => {
+                e.preventDefault();
+                const currentQid = dlg.dataset.qid || "";
+                const category = catSel.value || FEEDBACK_CATEGORIES[0];
+                const detail = detailBox.value.trim();
+                if (!currentQid || !detail) {
+                    statusEl.textContent = "请填写修改意见。";
+                    statusEl.style.color = "#b42318";
+                    return;
+                }
+                submitBtn.disabled = true;
+                statusEl.textContent = "正在提交…";
+                statusEl.style.color = "#64748b";
+                try {
+                    const targetDb = getDatabaseUrl();
+                    const fbId = randomFeedbackId();
+                    const resp = await fetch(`${targetDb}/bankQuestionFeedback/${fbId}.json`, {
+                        method: "PUT",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                            qid: currentQid.slice(0, 120),
+                            category: category.slice(0, 30),
+                            detail: detail.slice(0, 1000),
+                            status: "open",
+                            createdAt: Date.now(),
+                        }),
+                        cache: "no-store",
+                        referrerPolicy: "no-referrer",
+                    });
+                    if (!resp.ok) {
+                        throw new Error(resp.status === 401 || resp.status === 403
+                            ? "反馈功能暂未开放（请确认已更新数据库规则）"
+                            : "提交失败，请稍后重试");
+                    }
+                    statusEl.textContent = "已提交给老师，感谢反馈。";
+                    statusEl.style.color = "#166534";
+                    detailBox.value = "";
+                    setTimeout(() => { dlg.close?.(); }, 500);
+                } catch (err) {
+                    statusEl.textContent = err?.message || "提交失败，请检查网络。";
+                    statusEl.style.color = "#b42318";
+                } finally {
+                    submitBtn.disabled = false;
+                }
+            });
+            document.body.append(dlg);
+        }
+        dlg.dataset.qid = qid;
+        document.getElementById("qbank-feedback-qid").textContent = qid;
+        document.getElementById("qbank-feedback-detail").value = "";
+        const st = document.getElementById("qbank-feedback-status");
+        st.textContent = "";
+        st.style.color = "#64748b";
+        dlg.showModal?.();
+    }
+
     function mount(marks, question) {
         const id = question["编号"];
         const panel = document.createElement("section");
         panel.className = "study-panel";
         const head = document.createElement("h3");
         head.append(document.createTextNode("做题笔记"));
+
+        const tools = document.createElement("span");
+        tools.className = "study-head-tools";
+        let hasTools = false;
+        if (getDatabaseUrl()) {
+            ensureExtraStyles();
+            const fbBtn = document.createElement("button");
+            fbBtn.type = "button";
+            fbBtn.className = "study-tool-btn";
+            fbBtn.textContent = "纠错反馈";
+            fbBtn.title = "仅老师可见，不会公开显示";
+            fbBtn.addEventListener("click", () => openFeedbackDialog(id));
+            tools.append(fbBtn);
+            hasTools = true;
+        }
+        if (hasActiveAdminSession()) {
+            ensureExtraStyles();
+            const editLink = document.createElement("a");
+            editLink.className = "study-admin-edit";
+            const target = new URL("manage/bank.html", location.href);
+            target.hash = new URLSearchParams({ q: id }).toString();
+            editLink.href = target.href;
+            editLink.target = "_blank";
+            editLink.rel = "noopener";
+            editLink.textContent = "编辑这题";
+            tools.append(editLink);
+            hasTools = true;
+        }
+        if (hasTools) head.append(tools);
+
         panel.append(head);
 
         const area = document.createElement("textarea");

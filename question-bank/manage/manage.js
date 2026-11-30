@@ -211,8 +211,10 @@ async function loadLinks() {
 }
 const personalPassAPI = (path, method, value) => request(config.database + "/bankPersonalPasses", path, method, value);
 const appsAPI = (path, method, value) => request(config.database + "/bankApplications", path, method, value);
+const feedbackAPI = (path, method, value) => request(config.database + "/bankQuestionFeedback", path, method, value);
 const AI_REV_STORE = "hust839-admin-ai-review";
 let applications = {};
+let feedbacks = {};
 const aiVerdicts = new Map();
 
 function readAiRevConfig() {
@@ -586,6 +588,72 @@ personalPassForm?.addEventListener("submit", async event => {
     }
 });
 
+async function loadFeedback() {
+    if (!$("fb-open-rows")) return;
+    feedbacks = (await feedbackAPI("")) || {};
+    renderFeedback();
+}
+
+function editQuestionLink(qid) {
+    const url = new URL("bank.html", location.href);
+    url.hash = new URLSearchParams({ q: qid });
+    return url.href;
+}
+
+function renderFeedback() {
+    const openHost = $("fb-open-rows");
+    const doneHost = $("fb-done-rows");
+    if (!openHost || !doneHost) return;
+    openHost.replaceChildren();
+    doneHost.replaceChildren();
+    const list = Object.entries(feedbacks)
+        .filter(([, rec]) => rec && typeof rec === "object")
+        .sort((a, b) => (b[1].createdAt || 0) - (a[1].createdAt || 0));
+    let openCount = 0;
+    let doneCount = 0;
+    for (const [fbId, rec] of list) {
+        const isDone = rec.status === "resolved";
+        const host = isDone ? doneHost : openHost;
+        if (isDone) doneCount++;
+        else openCount++;
+        const row = host.insertRow();
+        row.insertCell().textContent = rec.createdAt ? date.format(rec.createdAt) : "—";
+        const qidCell = row.insertCell();
+        qidCell.style.fontFamily = "ui-monospace,Consolas,monospace";
+        qidCell.textContent = rec.qid || "—";
+        row.insertCell().textContent = rec.category || "—";
+        row.insertCell().textContent = rec.detail || "";
+        const ops = row.insertCell();
+        if (rec.qid) {
+            ops.append(action("去编辑这题", () => window.open(editQuestionLink(rec.qid), "_blank", "noopener")));
+        }
+        if (!isDone) {
+            ops.append(action("标为已处理", async () => {
+                try {
+                    await feedbackAPI(fbId, "PATCH", { status: "resolved", resolvedAt: Date.now() });
+                    await loadFeedback();
+                    notice("已标记为已处理。");
+                } catch (err) { notice(err.message); }
+            }));
+        }
+        ops.append(action("删除", async () => {
+            if (!confirm(`删除这条关于「${rec.qid || "未知题目"}」的反馈？`)) return;
+            try {
+                await feedbackAPI(fbId, "DELETE");
+                await loadFeedback();
+                notice("反馈已删除。");
+            } catch (err) { notice(err.message); }
+        }, "danger"));
+    }
+    if (!openCount) setTableMessage(openHost, 5, "暂无待处理的题目纠错反馈。");
+    if (!doneCount) setTableMessage(doneHost, 5, "暂无已处理的反馈记录。");
+    if ($("fb-open-badge")) $("fb-open-badge").textContent = openCount + " 待处理";
+}
+
+$("fb-refresh")?.addEventListener("click", () => {
+    loadFeedback().then(() => notice("已刷新题目反馈。")).catch(e => notice(e.message));
+});
+
 async function load() {
     await loadLinks();
     await loadPersonalPasses().catch(err => {
@@ -598,6 +666,12 @@ async function load() {
         console.error("[loadApplications]", err);
         if ($("app-pending-rows")) {
             setTableMessage($("app-pending-rows"), 5, "学生证审核规则尚未启用（请先更新 database.rules.json）。");
+        }
+    });
+    await loadFeedback().catch(err => {
+        console.error("[loadFeedback]", err);
+        if ($("fb-open-rows")) {
+            setTableMessage($("fb-open-rows"), 5, "题目反馈规则尚未启用（请先将最新的 database.rules.json 发布到 Firebase）。");
         }
     });
 }
