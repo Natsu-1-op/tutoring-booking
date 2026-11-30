@@ -71,6 +71,7 @@
     let katexLoader = null;
     let searchTimer = null;
     let mathTimer = null;
+    let assetLoadSeq = 0;
     const activeAssetUrls = [];
 
     const originalMap = new Map();
@@ -353,9 +354,12 @@
     function updateMoreFiltersBadge() {
         const active = MORE_FILTER_IDS.filter(id => Boolean($(id)?.value)).length;
         const badge = $("more-filters-count");
-        if (!badge) return;
-        badge.textContent = String(active);
-        badge.hidden = active === 0;
+        if (badge) {
+            badge.textContent = String(active);
+            badge.hidden = active === 0;
+        }
+        const anyFilter = FILTER_IDS.some(id => Boolean($(id)?.value?.trim()));
+        if ($("btn-reset-filters")) $("btn-reset-filters").hidden = !anyFilter;
     }
 
     function updateNavButtons() {
@@ -475,6 +479,7 @@
     }
 
     function revokeAssetUrls() {
+        assetLoadSeq++;
         while (activeAssetUrls.length) {
             URL.revokeObjectURL(activeAssetUrls.pop());
         }
@@ -487,8 +492,9 @@
         const btn = $("btn-load-assets");
         if (!btn || !draftQuestion) return;
         const count = collectAssetKeysForQuestion(draftQuestion).length;
+        btn.hidden = count === 0;
         btn.disabled = count === 0;
-        btn.textContent = count > 0 ? `预览配图/原页 (${count})` : "无关联图片";
+        if (count > 0) btn.textContent = `预览配图/原页 (${count})`;
     }
 
     function selectQuestion(qid, skipGuard = false) {
@@ -685,27 +691,38 @@
         updateDirtyIndicator();
     }
 
+    function loadExternalScript(src) {
+        return new Promise((resolve, reject) => {
+            const s = document.createElement("script");
+            s.src = src;
+            s.onload = () => resolve();
+            s.onerror = () => reject(new Error("script load failed: " + src));
+            document.head.append(s);
+        });
+    }
+
     function loadKatex() {
         if (window.renderMathInElement) return Promise.resolve(true);
         if (katexLoader) return katexLoader;
-        katexLoader = new Promise(resolve => {
-            const css = document.createElement("link");
-            css.rel = "stylesheet";
-            css.href = "https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css";
-            document.head.append(css);
-
-            const s1 = document.createElement("script");
-            s1.src = "https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js";
-            s1.onload = () => {
-                const s2 = document.createElement("script");
-                s2.src = "https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js";
-                s2.onload = () => resolve(true);
-                s2.onerror = () => resolve(false);
-                document.head.append(s2);
-            };
-            s1.onerror = () => resolve(false);
-            document.head.append(s1);
-        });
+        const bases = [
+            "https://cdn.jsdelivr.net/npm/katex@0.16.11/dist",
+            "https://unpkg.com/katex@0.16.11/dist",
+        ];
+        katexLoader = (async () => {
+            for (const base of bases) {
+                try {
+                    const css = document.createElement("link");
+                    css.rel = "stylesheet";
+                    css.href = `${base}/katex.min.css`;
+                    document.head.append(css);
+                    await loadExternalScript(`${base}/katex.min.js`);
+                    await loadExternalScript(`${base}/contrib/auto-render.min.js`);
+                    if (window.renderMathInElement) return true;
+                } catch {}
+            }
+            katexLoader = null;
+            return false;
+        })();
         return katexLoader;
     }
 
@@ -714,7 +731,7 @@
         mathTimer = setTimeout(() => {
             mathTimer = null;
             const text = $("field-题干")?.value || "";
-            const hasMath = text.includes("$");
+            const hasMath = /(\$|\\\(|\\\[)/.test(text);
             updateStemPreview(hasMath || Boolean(window.renderMathInElement));
         }, delay);
     }
@@ -730,7 +747,9 @@
             window.renderMathInElement(box, {
                 delimiters: [
                     { left: "$$", right: "$$", display: true },
+                    { left: "\\[", right: "\\]", display: true },
                     { left: "$", right: "$", display: false },
+                    { left: "\\(", right: "\\)", display: false },
                 ],
                 throwOnError: false,
                 strict: "ignore",
@@ -739,19 +758,29 @@
     }
 
     function collectAssetKeysForQuestion(q) {
-        const keys = new Set();
+        const keys = [];
+        const seenKeys = new Set();
+        const seenPaths = new Set();
+        const addKey = k => {
+            if (!k || seenKeys.has(k)) return;
+            const rel = bank.assetPaths?.[k];
+            if (!rel || seenPaths.has(rel)) return;
+            seenKeys.add(k);
+            seenPaths.add(rel);
+            keys.push(k);
+        };
         const qid = q["编号"];
         if (Array.isArray(bank.scans?.[qid])) {
-            for (const k of bank.scans[qid]) keys.add(k);
+            for (const k of bank.scans[qid]) addKey(k);
         }
         if (Array.isArray(bank.figures?.[qid])) {
-            for (const k of bank.figures[qid]) keys.add(k);
+            for (const k of bank.figures[qid]) addKey(k);
         }
         if (Array.isArray(q["配图文件"])) {
             for (const f of q["配图文件"]) {
                 const name = String(f).replace(/^assets\//, "");
                 for (const [k, path] of Object.entries(bank.assetPaths || {})) {
-                    if (path === f || path.endsWith("/" + name)) keys.add(k);
+                    if (path === f || path.endsWith("/" + name)) addKey(k);
                 }
             }
         }
@@ -763,65 +792,83 @@
                 if (pages && typeof pages === "object") {
                     const wanted = Array.isArray(link["页码或位置"]) ? link["页码或位置"] : [];
                     for (const p of wanted) {
-                        if (pages[p]) keys.add(pages[p]);
+                        if (pages[p]) addKey(pages[p]);
                     }
                     if (!wanted.length) {
                         const first = Object.values(pages)[0];
-                        if (first) keys.add(first);
+                        if (first) addKey(first);
                     }
                 } else if (bank.assetPaths?.[attKey] && /\.(webp|png|jpe?g)$/i.test(bank.assetPaths[attKey])) {
-                    keys.add(attKey);
+                    addKey(attKey);
                 }
             }
         }
-        return [...keys];
+        return keys;
     }
 
     async function loadQuestionAssets() {
         if (!draftQuestion) return;
         revokeAssetUrls();
+        const seq = assetLoadSeq;
         const keys = collectAssetKeysForQuestion(draftQuestion);
         const gallery = $("asset-gallery");
+        const btn = $("btn-load-assets");
         if (!keys.length) {
             setStatus("这道题没有可解密预览的图片/原页附件。", "");
             return;
         }
+        if (btn) {
+            btn.disabled = true;
+            btn.textContent = "加载中…";
+        }
         gallery.hidden = false;
         setStatus(`正在解密 ${keys.length} 个图片资源…`);
         let loaded = 0;
-        for (const k of keys.slice(0, 8)) {
-            const rel = bank.assetPaths?.[k];
-            if (!rel) continue;
-            try {
-                const buf = await decryptAssetBytes(rel);
-                const ext = rel.split(".").pop().toLowerCase();
-                const mime = { webp: "image/webp", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg" }[ext] || "image/png";
-                const url = URL.createObjectURL(new Blob([buf], { type: mime }));
-                activeAssetUrls.push(url);
+        try {
+            for (const k of keys.slice(0, 8)) {
+                if (seq !== assetLoadSeq) return;
+                const rel = bank.assetPaths?.[k];
+                if (!rel) continue;
+                try {
+                    const buf = await decryptAssetBytes(rel);
+                    if (seq !== assetLoadSeq) return;
+                    const ext = rel.split(".").pop().toLowerCase();
+                    const mime = { webp: "image/webp", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg" }[ext] || "image/png";
+                    const url = URL.createObjectURL(new Blob([buf], { type: mime }));
+                    if (seq !== assetLoadSeq) {
+                        URL.revokeObjectURL(url);
+                        return;
+                    }
+                    activeAssetUrls.push(url);
 
-                const card = document.createElement("div");
-                card.className = "asset-card";
-                const img = document.createElement("img");
-                img.src = url;
-                img.alt = rel;
-                img.title = "点击查看大图";
-                img.addEventListener("click", () => {
-                    if (!$("asset-dialog")) return;
-                    $("asset-dialog-title").textContent = rel;
-                    $("asset-dialog-img").src = url;
-                    $("asset-dialog").showModal?.();
-                });
-                const cap = document.createElement("div");
-                cap.className = "caption";
-                cap.textContent = rel;
-                card.append(img, cap);
-                gallery.append(card);
-                loaded++;
-            } catch (err) {
-                console.error(err);
+                    const card = document.createElement("div");
+                    card.className = "asset-card";
+                    const img = document.createElement("img");
+                    img.src = url;
+                    img.alt = rel;
+                    img.title = "点击查看大图";
+                    img.addEventListener("click", () => {
+                        if (!$("asset-dialog")) return;
+                        $("asset-dialog-title").textContent = rel;
+                        $("asset-dialog-img").src = url;
+                        $("asset-dialog").showModal?.();
+                    });
+                    const cap = document.createElement("div");
+                    cap.className = "caption";
+                    cap.textContent = rel;
+                    card.append(img, cap);
+                    gallery.append(card);
+                    loaded++;
+                } catch (err) {
+                    console.error(err);
+                }
             }
+            if (seq === assetLoadSeq) {
+                setStatus(`已解密并显示 ${loaded} 张关联图片。`, "ok");
+            }
+        } finally {
+            if (seq === assetLoadSeq) updateAssetButtonLabel();
         }
-        setStatus(`已解密并显示 ${loaded} 张关联图片。`, "ok");
     }
 
     async function saveCurrentQuestion() {
@@ -1087,7 +1134,7 @@
 
     $("btn-prev")?.addEventListener("click", () => stepQuestion(-1));
     $("btn-next")?.addEventListener("click", () => stepQuestion(1));
-    $("btn-render-math").addEventListener("click", () => updateStemPreview(true));
+    $("btn-render-math")?.addEventListener("click", () => updateStemPreview(true));
     $("btn-load-assets").addEventListener("click", loadQuestionAssets);
     $("btn-save").addEventListener("click", saveCurrentQuestion);
     $("btn-discard").addEventListener("click", () => {
