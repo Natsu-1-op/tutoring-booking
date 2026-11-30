@@ -26,6 +26,8 @@
         "等价题实考记录", "配图文件", "此前专项比对",
         "核对说明", "指定考点", "原PDF页码", "检索转录",
     ]);
+    const MORE_FILTER_IDS = ["f-origin", "f-scope", "f-tested", "f-modified"];
+    const FILTER_IDS = ["q-search", "f-subject", "f-qtype", ...MORE_FILTER_IDS];
 
     const LOGIN_ERRORS = {
         INVALID_LOGIN_CREDENTIALS: "邮箱或口令不正确。这里的口令是 Firebase 账号的密码，不是 QQ / 邮箱本身的登录密码。",
@@ -65,8 +67,10 @@
     let currentId = "";
     let draftQuestion = null;
     let rawJsonDirty = false;
-    let jsonFieldsDirty = false;
+    const dirtyJsonFields = new Set();
     let katexLoader = null;
+    let searchTimer = null;
+    let mathTimer = null;
     const activeAssetUrls = [];
 
     const originalMap = new Map();
@@ -148,6 +152,10 @@
         session = null;
         $("workspace").hidden = true;
         $("exit").hidden = true;
+        if ($("export-menu")) {
+            $("export-menu").hidden = true;
+            $("export-menu").open = false;
+        }
         $("btn-export-patches").hidden = true;
         $("btn-export-bank").hidden = true;
         $("stats-badge").hidden = true;
@@ -274,7 +282,13 @@
             workingMap.set(q["编号"], q);
         }
 
-        const rawOverrides = await requestDB("questionBankOverrides/" + encodeURIComponent(release)).catch(() => null);
+        let rawOverrides = null;
+        let overrideLoadErr = null;
+        try {
+            rawOverrides = await requestDB("questionBankOverrides/" + encodeURIComponent(release));
+        } catch (err) {
+            overrideLoadErr = err;
+        }
         if (rawOverrides && typeof rawOverrides === "object") {
             const decryptedList = [];
             for (const [patchKey, rec] of Object.entries(rawOverrides)) {
@@ -298,7 +312,11 @@
         if (bank.questions.length) {
             selectQuestion(filtered[0]?.["编号"] || bank.questions[0]["编号"], true);
         }
-        setStatus(`题库加载完成，共 ${bank.questions.length} 题（在线修改 ${remoteOverrides.size} 题）。`, "ok");
+        if (overrideLoadErr) {
+            setStatus(`题库已加载（共 ${bank.questions.length} 题），但拉取在线补丁失败：${overrideLoadErr.message}`, "err");
+        } else {
+            setStatus(`题库加载完成，共 ${bank.questions.length} 题（在线修改 ${remoteOverrides.size} 题）。`, "ok");
+        }
     }
 
     function updateHeaderStats() {
@@ -327,9 +345,31 @@
 
     function isDraftDirty() {
         if (!currentId || !draftQuestion) return false;
-        if (rawJsonDirty || jsonFieldsDirty) return true;
+        if (rawJsonDirty || dirtyJsonFields.size > 0) return true;
         const saved = workingMap.get(currentId);
         return !deepEqual(draftQuestion, saved);
+    }
+
+    function updateMoreFiltersBadge() {
+        const active = MORE_FILTER_IDS.filter(id => Boolean($(id)?.value)).length;
+        const badge = $("more-filters-count");
+        if (!badge) return;
+        badge.textContent = String(active);
+        badge.hidden = active === 0;
+    }
+
+    function updateNavButtons() {
+        const idx = filtered.findIndex(q => q["编号"] === currentId);
+        if ($("btn-prev")) $("btn-prev").disabled = idx <= 0;
+        if ($("btn-next")) $("btn-next").disabled = idx === -1 || idx >= filtered.length - 1;
+    }
+
+    function stepQuestion(delta) {
+        if (!filtered.length) return;
+        const idx = filtered.findIndex(q => q["编号"] === currentId);
+        const targetIdx = idx === -1 ? 0 : idx + delta;
+        if (targetIdx < 0 || targetIdx >= filtered.length) return;
+        selectQuestion(filtered[targetIdx]["编号"]);
     }
 
     function applyFilters(keepVisible = false) {
@@ -363,7 +403,9 @@
         });
 
         visibleCount = keepVisible ? Math.max(PAGE_SIZE, visibleCount) : PAGE_SIZE;
+        updateMoreFiltersBadge();
         renderList();
+        updateNavButtons();
     }
 
     function updateActiveListItem() {
@@ -420,8 +462,14 @@
 
     function ensureSelectValue(sel, value) {
         const str = value == null ? "" : String(value);
-        if (str && !Array.from(sel.options).some(o => o.value === str)) {
-            sel.append(new Option(str + "（现有值）", str));
+        for (const o of Array.from(sel.options || [])) {
+            if (o.dataset?.dynamic === "1") o.remove?.();
+        }
+        if (str && !Array.from(sel.options || []).some(o => o.value === str)) {
+            const opt = new Option(str + "（现有值）", str);
+            if (opt.dataset) opt.dataset.dynamic = "1";
+            else opt.dataset = { dynamic: "1" };
+            sel.append(opt);
         }
         sel.value = str;
     }
@@ -432,6 +480,15 @@
         }
         $("asset-gallery").replaceChildren();
         $("asset-gallery").hidden = true;
+        if ($("asset-dialog")?.open) $("asset-dialog").close?.();
+    }
+
+    function updateAssetButtonLabel() {
+        const btn = $("btn-load-assets");
+        if (!btn || !draftQuestion) return;
+        const count = collectAssetKeysForQuestion(draftQuestion).length;
+        btn.disabled = count === 0;
+        btn.textContent = count > 0 ? `预览配图/原页 (${count})` : "无关联图片";
     }
 
     function selectQuestion(qid, skipGuard = false) {
@@ -447,6 +504,7 @@
         $("editor-body").hidden = false;
         fillFormFromDraft();
         updateActiveListItem();
+        updateNavButtons();
     }
 
     function fillFormFromDraft() {
@@ -470,9 +528,7 @@
             const el = $("arr-" + key);
             if (!el) continue;
             const val = Array.isArray(q[key]) ? q[key] : [];
-            el.value = key === "配图文件" || key === "考点标签" || key === "模块"
-                ? val.join(", ")
-                : val.join(", ");
+            el.value = val.join(", ");
         }
 
         for (const item of JSON_FIELDS) {
@@ -482,9 +538,11 @@
             el.value = JSON.stringify(val, null, 2);
         }
 
-        jsonFieldsDirty = false;
+        dirtyJsonFields.clear();
         syncRawJsonView();
+        updateAssetButtonLabel();
         updateStemPreview(false);
+        scheduleMathPreview(30);
         updateDirtyIndicator();
     }
 
@@ -566,10 +624,10 @@
         updateDirtyIndicator();
     }
 
-    function updateArrField(key, throwOnError = false) {
-        if (!draftQuestion) return;
+    function updateArrField(key, throwOnError = false, silent = false) {
+        if (!draftQuestion) return false;
         const el = $("arr-" + key);
-        if (!el || !mergeRawJsonIfDirty()) return;
+        if (!el || !mergeRawJsonIfDirty()) return false;
         try {
             assignOptionalAware(key, parseArrayText(el.value, key));
             syncRawJsonView();
@@ -577,20 +635,20 @@
             return true;
         } catch (err) {
             if (throwOnError) throw err;
-            setStatus(err.message, "err");
+            if (!silent) setStatus(err.message, "err");
             return false;
         }
     }
 
     function updateJsonField(item, throwOnError = false) {
-        if (!draftQuestion) return;
+        if (!draftQuestion) return false;
         const el = $("json-" + item.key);
-        if (!el || !mergeRawJsonIfDirty()) return;
+        if (!el || !mergeRawJsonIfDirty()) return false;
         const raw = el.value.trim();
         try {
             const parsed = raw ? JSON.parse(raw) : deepClone(item.fallback);
             assignOptionalAware(item.key, parsed);
-            jsonFieldsDirty = false;
+            dirtyJsonFields.delete(item.key);
             syncRawJsonView();
             updateDirtyIndicator();
             return true;
@@ -618,11 +676,11 @@
             const raw = el.value.trim();
             try {
                 assignOptionalAware(item.key, raw ? JSON.parse(raw) : deepClone(item.fallback));
+                dirtyJsonFields.delete(item.key);
             } catch (err) {
                 throw new Error(`「${item.key}」不是合法的 JSON：${err.message}`);
             }
         }
-        jsonFieldsDirty = false;
         syncRawJsonView();
         updateDirtyIndicator();
     }
@@ -649,6 +707,16 @@
             document.head.append(s1);
         });
         return katexLoader;
+    }
+
+    function scheduleMathPreview(delay = 200) {
+        if (mathTimer) clearTimeout(mathTimer);
+        mathTimer = setTimeout(() => {
+            mathTimer = null;
+            const text = $("field-题干")?.value || "";
+            const hasMath = text.includes("$");
+            updateStemPreview(hasMath || Boolean(window.renderMathInElement));
+        }, delay);
     }
 
     async function updateStemPreview(loadMath = true) {
@@ -736,6 +804,13 @@
                 const img = document.createElement("img");
                 img.src = url;
                 img.alt = rel;
+                img.title = "点击查看大图";
+                img.addEventListener("click", () => {
+                    if (!$("asset-dialog")) return;
+                    $("asset-dialog-title").textContent = rel;
+                    $("asset-dialog-img").src = url;
+                    $("asset-dialog").showModal?.();
+                });
                 const cap = document.createElement("div");
                 cap.className = "caption";
                 cap.textContent = rel;
@@ -804,6 +879,9 @@
 
             const now = Date.now();
             const { record } = await overridesApi.encryptOverridePayload(aesKey, release, currentId, patch, now, alias);
+            if (record.cipher.length > 160000) {
+                throw new Error("单题在线补丁密文超过 160KB 上限，请精简修改内容或回私有仓打包更新。");
+            }
             await requestDB("questionBankOverrides/" + encodeURIComponent(release) + "/" + patchKey, "PUT", record);
 
             const working = workingMap.get(currentId);
@@ -867,6 +945,10 @@
         $("login").hidden = true;
         $("workspace").hidden = false;
         $("exit").hidden = false;
+        if ($("export-menu")) {
+            $("export-menu").hidden = false;
+            $("export-menu").open = false;
+        }
         $("btn-export-patches").hidden = false;
         $("btn-export-bank").hidden = false;
         if (expiryTimer) clearTimeout(expiryTimer);
@@ -922,13 +1004,20 @@
         }
     });
 
-    for (const id of ["q-search", "f-subject", "f-qtype", "f-origin", "f-scope", "f-tested", "f-modified"]) {
-        const eventName = id === "q-search" ? "input" : "change";
-        $(id).addEventListener(eventName, () => applyFilters(false));
+    for (const id of FILTER_IDS) {
+        if (id === "q-search") {
+            $(id).addEventListener("input", () => {
+                if (searchTimer) clearTimeout(searchTimer);
+                searchTimer = setTimeout(() => applyFilters(false), 150);
+            });
+        } else {
+            $(id).addEventListener("change", () => applyFilters(false));
+        }
     }
 
     $("btn-reset-filters").addEventListener("click", () => {
-        for (const id of ["q-search", "f-subject", "f-qtype", "f-origin", "f-scope", "f-tested", "f-modified"]) {
+        if (searchTimer) { clearTimeout(searchTimer); searchTimer = null; }
+        for (const id of FILTER_IDS) {
             $(id).value = "";
         }
         applyFilters(false);
@@ -944,7 +1033,10 @@
         if (!el) continue;
         el.addEventListener("input", () => {
             updateStrField(key);
-            if (key === "题干") updateStemPreview(false);
+            if (key === "题干") {
+                updateStemPreview(false);
+                scheduleMathPreview(200);
+            }
         });
         el.addEventListener("change", () => updateStrField(key));
     }
@@ -952,7 +1044,7 @@
     for (const key of ARR_FIELDS) {
         const el = $("arr-" + key);
         if (!el) continue;
-        el.addEventListener("input", () => updateArrField(key));
+        el.addEventListener("input", () => updateArrField(key, false, true));
         el.addEventListener("change", () => {
             if (updateArrField(key)) setStatus("", "");
         });
@@ -962,7 +1054,7 @@
         const el = $("json-" + item.key);
         if (!el) continue;
         el.addEventListener("input", () => {
-            jsonFieldsDirty = true;
+            dirtyJsonFields.add(item.key);
             updateDirtyIndicator();
         });
         el.addEventListener("change", () => {
@@ -987,12 +1079,14 @@
             }
             draftQuestion = parsed;
             fillFormFromDraft();
-            setStatus("已将完整 JSON 同步到表单，请点击「保存并立即生效」写入云端。", "ok");
+            setStatus("已将完整 JSON 同步到表单，请点击「保存并生效」写入云端。", "ok");
         } catch (err) {
             setStatus("JSON 解析失败：" + err.message, "err");
         }
     });
 
+    $("btn-prev")?.addEventListener("click", () => stepQuestion(-1));
+    $("btn-next")?.addEventListener("click", () => stepQuestion(1));
     $("btn-render-math").addEventListener("click", () => updateStemPreview(true));
     $("btn-load-assets").addEventListener("click", loadQuestionAssets);
     $("btn-save").addEventListener("click", saveCurrentQuestion);
@@ -1004,7 +1098,25 @@
     });
     $("btn-revert-remote").addEventListener("click", revertRemoteOverride);
 
+    $("asset-dialog-close")?.addEventListener("click", () => $("asset-dialog")?.close?.());
+    $("asset-dialog")?.addEventListener("click", e => {
+        if (e.target === $("asset-dialog")) $("asset-dialog").close?.();
+    });
+
+    document.addEventListener?.("click", e => {
+        const menu = $("export-menu");
+        if (menu?.open && !menu.contains(e.target)) menu.open = false;
+    });
+
+    window.addEventListener?.("keydown", e => {
+        if ((e.ctrlKey || e.metaKey) && String(e.key || "").toLowerCase() === "s" && !$("workspace").hidden && currentId) {
+            e.preventDefault();
+            saveCurrentQuestion();
+        }
+    });
+
     $("btn-export-patches").addEventListener("click", () => {
+        if ($("export-menu")) $("export-menu").open = false;
         const overrides = {};
         for (const [qid, meta] of remoteOverrides.entries()) {
             overrides[qid] = {
@@ -1023,6 +1135,7 @@
     });
 
     $("btn-export-bank").addEventListener("click", () => {
+        if ($("export-menu")) $("export-menu").open = false;
         downloadJson(`hust839-question-bank-merged-${new Date().toISOString().slice(0, 10)}.json`, bank);
     });
 

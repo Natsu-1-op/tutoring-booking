@@ -21,17 +21,16 @@ textarea{width:100%;font:inherit;padding:8px 10px;border:1px solid #d7e2f0;borde
 .badge.reject{background:#fef2f2;border-color:#fca5a5;color:#991b1b}
 .badge.free{background:#eff6ff;border-color:#bfdbfe;color:#1d4ed8}
 .badge.paid{background:#f5f3ff;border-color:#ddd6fe;color:#6d28d9}
-.header-nav{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.header-nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .primary-link{display:inline-flex;align-items:center;gap:6px;padding:7px 13px;border-radius:7px;background:#2563eb;color:#fff;text-decoration:none;font-weight:600;font-size:14px}
 .primary-link:hover{background:#1d4ed8}
-.entry-banner{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:#eff6ff;border-color:#bfdbfe}
 dialog{border:1px solid #cbd5e1;border-radius:10px;padding:14px;max-width:min(760px,calc(100vw - 24px));max-height:calc(100dvh - 24px)}
 dialog::backdrop{background:#0f172a88}
 #photo-dialog img{display:block;max-width:100%;max-height:74dvh;margin:8px auto 0}
 </style>
 </head>
 <body>
-<header><div><h1>题库管理</h1><div class="header-nav"><a href="bank.html" class="primary-link">管理员题库（编辑题目）</a><a href="../">返回题库</a><button type="button" id="exit" hidden>退出</button></div></div></header>
+<header><div><h1>题库管理</h1><div class="header-nav"><a href="bank.html" class="primary-link">题库编辑器</a><a href="../">返回题库</a><button type="button" id="exit" hidden>退出</button></div></div></header>
 <main>
 <p id="status" class="muted" role="status"></p>
 <section class="card" id="login">
@@ -40,13 +39,9 @@ dialog::backdrop{background:#0f172a88}
 <form id="sign-in"><label>个人口令<input type="password" id="password" autocomplete="current-password" maxlength="128" required></label><button class="primary" type="submit">登录管理</button></form>
 </section>
 <div id="manage" hidden>
-<section class="card entry-banner">
-<div><strong>管理员题库编辑器</strong><div class="muted">查看全量 1903 题、按条件筛选、修改每道题的任意属性（加密实时生效）或导出补丁回写私有仓。</div></div>
-<a href="bank.html" class="primary-link">进入管理员题库</a>
-</section>
 <section class="card" id="applications-card">
 <h2>学生证免费申请审核 <span id="app-pending-badge" class="badge">0 待审</span></h2>
-<p class="muted">审核通过自动生成免费通行证（纯本机进度，不耗云同步额度）并**立即删除证件原图**；驳回同样自动删图。</p>
+<p class="muted">审核通过自动生成免费通行证（纯本机进度，不耗云同步额度）并<strong>立即删除证件原图</strong>；驳回同样自动删图。</p>
 <form id="app-toolbar" onsubmit="return false">
 <label>免费有效天数<input id="app-free-days" class="short" type="number" min="1" max="365" value="180" required></label>
 <button type="button" id="app-refresh">刷新申请</button>
