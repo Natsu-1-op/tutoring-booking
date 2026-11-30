@@ -500,12 +500,37 @@ async function loadPersonalPasses() {
             device => device && typeof device === "object" && device.released === false
         );
         row.insertCell().textContent = devices.length + " / 2";
-        row.insertCell().textContent = entry.revoked
-            ? "已停用"
-            : (Number.isFinite(entry.validUntil) ? date.format(entry.validUntil) : "—");
+        const isExpired = !Number.isFinite(entry.validUntil) || entry.validUntil <= now;
+        const validCell = row.insertCell();
+        if (entry.revoked) {
+            validCell.textContent = "已停用";
+            validCell.className = "off";
+        } else if (Number.isFinite(entry.validUntil)) {
+            validCell.textContent = date.format(entry.validUntil) + (isExpired ? "（已过期）" : "");
+            if (isExpired) validCell.className = "off";
+        } else {
+            validCell.textContent = "—";
+        }
+        const extendPass = async () => {
+            const raw = prompt("输入要延期的天数（1-365 天；已过期将从当前时间起算）：", "30");
+            if (raw === null) return;
+            const days = Number(raw.trim());
+            if (!Number.isInteger(days) || days < 1 || days > 365) {
+                notice("请输入 1-365 之间的整数天数。");
+                return;
+            }
+            const baseTime = Math.max(Date.now(), Number(entry.validUntil) || 0);
+            const nextValidUntil = baseTime + days * 86400000;
+            try {
+                await personalPassAPI(code, "PATCH", {validUntil: nextValidUntil});
+                await loadPersonalPasses();
+                notice(`已延期 ${days} 天，新有效期至 ${date.format(nextValidUntil)}。`);
+            } catch (error) { notice(error.message); }
+        };
         const controls = row.insertCell();
         if (!entry.revoked) {
             controls.append(action("复制链接", () => copy(personalPassLink(code))));
+            controls.append(action("延期", extendPass));
             controls.append(action("重置设备", async () => {
                 if (!confirm("解除此通行证的全部设备绑定，并结束当前会话？")) return;
                 try {
@@ -522,6 +547,20 @@ async function loadPersonalPasses() {
                     notice("个人通行证已停用。");
                 } catch (error) { notice(error.message); }
             }, "danger"));
+        } else {
+            controls.append(action("恢复启用", async () => {
+                const labelText = entry.label || "（无备注）";
+                const tip = isExpired
+                    ? `确认恢复启用「${labelText}」？（该通行证已过期，恢复后可点击「延期」延长有效期）`
+                    : `确认恢复启用「${labelText}」？`;
+                if (!confirm(tip)) return;
+                try {
+                    await personalPassAPI(code, "PATCH", {revoked: false});
+                    await loadPersonalPasses();
+                    notice("个人通行证已恢复启用。");
+                } catch (error) { notice(error.message); }
+            }));
+            controls.append(action("延期", extendPass));
         }
         controls.append(action("删除", async () => {
             const labelText = entry.label || "（无备注）";
