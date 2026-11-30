@@ -11,6 +11,11 @@ textarea{width:100%;font:inherit;padding:8px 10px;border:1px solid #d7e2f0;borde
 #gen-result textarea{flex:1;min-width:220px}
 .manage-group summary{font-size:16px;font-weight:600;cursor:pointer}
 .manage-group[open] summary{margin-bottom:12px}
+.filter-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}
+.filter-bar input{flex:1;min-width:190px}
+#personal-pass-output-wrap{margin-top:10px;display:grid;gap:6px}
+#personal-pass-output-wrap[hidden]{display:none!important}
+.output-bar{display:flex;justify-content:space-between;align-items:center;gap:8px}
 #manage .area{margin-top:10px}
 .manage-group .area + h2,.manage-group button + h2{margin-top:20px}
 #status:empty{margin:0}
@@ -39,8 +44,8 @@ dialog::backdrop{background:#0f172a88}
 <form id="sign-in"><label>个人口令<input type="password" id="password" autocomplete="current-password" maxlength="128" required></label><button class="primary" type="submit">登录管理</button></form>
 </section>
 <div id="manage" hidden>
-<section class="card" id="feedback-card">
-<h2>题目纠错反馈 <span id="fb-open-badge" class="badge">0 待处理</span></h2>
+<details class="card manage-group" id="feedback-card">
+<summary>题目纠错反馈 <span id="fb-open-badge" class="badge">0 待处理</span></summary>
 <p class="muted">仅管理员后台可读，学生端无法查看任何反馈内容。</p>
 <form id="fb-toolbar" onsubmit="return false">
 <button type="button" id="fb-refresh">刷新反馈</button>
@@ -50,9 +55,9 @@ dialog::backdrop{background:#0f172a88}
 <summary style="font-size:14px">已处理反馈</summary>
 <div class="area"><table><thead><tr><th>提交时间</th><th>题号</th><th>类型</th><th>修改意见</th><th>操作</th></tr></thead><tbody id="fb-done-rows"></tbody></table></div>
 </details>
-</section>
-<section class="card" id="applications-card">
-<h2>学生证免费申请审核 <span id="app-pending-badge" class="badge">0 待审</span></h2>
+</details>
+<details class="card manage-group" id="applications-card">
+<summary>学生证免费申请审核 <span id="app-pending-badge" class="badge">0 待审</span></summary>
 <p class="muted">审核通过自动生成免费通行证（纯本机进度，不耗云同步额度）并<strong>立即删除证件原图</strong>；驳回同样自动删图。</p>
 <form id="app-toolbar" onsubmit="return false">
 <label>免费有效天数<input id="app-free-days" class="short" type="number" min="1" max="365" value="180" required></label>
@@ -73,7 +78,7 @@ dialog::backdrop{background:#0f172a88}
 <summary style="font-size:14px">已审核记录（原图已自动删除）</summary>
 <div class="area"><table><thead><tr><th>审核时间</th><th>学生信息</th><th>结果</th><th>通行证/原因</th><th>操作</th></tr></thead><tbody id="app-done-rows"></tbody></table></div>
 </details>
-</section>
+</details>
 <section class="card" id="personal-passes-card">
 <h2>个人通行证</h2>
 <p class="muted">每份可绑定两个浏览器，限一台同时在线。付费版支持跨设备云端同步；免费版仅本地保存。</p>
@@ -84,7 +89,24 @@ dialog::backdrop{background:#0f172a88}
 <label>批次备注<input id="personal-pass-label" maxlength="52" placeholder="例如：2027 试用"></label>
 <button class="primary" type="submit">生成通行证</button>
 </form>
-<textarea id="personal-pass-output" rows="3" readonly hidden aria-label="本批通行证链接"></textarea>
+<div id="personal-pass-output-wrap" hidden>
+<div class="output-bar"><span class="muted">本批生成链接</span><button type="button" id="copy-personal-pass-output">复制全部</button></div>
+<textarea id="personal-pass-output" rows="3" readonly aria-label="本批通行证链接"></textarea>
+</div>
+<div class="filter-bar">
+<input id="pass-search" type="search" placeholder="搜索备注或 6 位水印编号…">
+<select id="pass-filter-state" aria-label="状态筛选">
+<option value="">全部状态</option>
+<option value="active">仅有效</option>
+<option value="expired">仅已过期</option>
+<option value="revoked">仅已停用</option>
+</select>
+<select id="pass-filter-tier" aria-label="类型筛选">
+<option value="">全部类型</option>
+<option value="paid">仅付费</option>
+<option value="free">仅免费</option>
+</select>
+</div>
 <div class="area"><table><thead><tr><th>备注</th><th>类型</th><th>绑定设备</th><th>有效期</th><th>操作</th></tr></thead><tbody id="personal-pass-rows"></tbody></table></div>
 </section>
 <details class="card manage-group">
@@ -97,6 +119,6 @@ dialog::backdrop{background:#0f172a88}
 </main>
 <dialog id="photo-dialog"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><strong id="photo-dialog-title">学生证大图</strong><button type="button" id="photo-dialog-close">关闭</button></div><img id="photo-dialog-img" alt="学生证大图"></dialog>
 <script type="application/json" id="admin-config">{"apiKey": "AIzaSyB6EbZElw7ahDN5rOK-keWlgr9JInVbnN4", "database": "https://class-optic-default-rtdb.asia-southeast1.firebasedatabase.app", "ownerEmail": "1843499931@qq.com"}</script>
-<script src="manage.js?v=20261130-manage-5"></script>
+<script src="manage.js?v=20261130-manage-6"></script>
 </body>
 </html>

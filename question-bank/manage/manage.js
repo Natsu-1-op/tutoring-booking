@@ -397,6 +397,7 @@ function renderApplications() {
         c.textContent = "暂无待审核的学生证申请。";
     }
     if ($("app-pending-badge")) $("app-pending-badge").textContent = pendingCount + " 待审";
+    if ($("applications-card")) $("applications-card").open = pendingCount > 0;
 }
 
 $("app-refresh")?.addEventListener("click", () => loadApplications().then(() => notice("已刷新申请列表。")).catch(e => notice(e.message)));
@@ -471,14 +472,68 @@ function setTableMessage(tbody, colSpan, text) {
     cell.textContent = text;
 }
 
+let personalPassesCache = {};
+
+function formatPassMessage(code, entry) {
+    const tier = entry.delivery?.["~"]?.tier === "free" ? "免费版（本机保存）" : "付费版（云端同步）";
+    const validText = Number.isFinite(entry.validUntil) ? date.format(entry.validUntil) : "长期有效";
+    return [
+        `【华科 839 题库 · 个人通行证】`,
+        `版本：${tier}`,
+        `有效期至：${validText}`,
+        `专属链接：${personalPassLink(code)}`,
+        `32位口令：${code}`,
+        `提示：最多可绑定 2 台常用浏览器（每次限 1 台在线），打开链接即可直接使用，无需额外账号密码。`,
+    ].join("\n");
+}
+
+function showPassOutput(linksList) {
+    const output = $("personal-pass-output");
+    const wrap = $("personal-pass-output-wrap");
+    if (!output) return;
+    if (linksList && linksList.length) {
+        output.value = linksList.join("\n");
+        output.hidden = false;
+        if (wrap) wrap.hidden = false;
+    } else {
+        output.value = "";
+        if (wrap) wrap.hidden = true;
+    }
+}
+
 async function loadPersonalPasses() {
-    const host = $("personal-pass-rows");
     if (!personalPassForm) return;
-    const passes = await personalPassAPI("") || {};
+    personalPassesCache = (await personalPassAPI("")) || {};
+    renderPersonalPasses();
+}
+
+function renderPersonalPasses() {
+    const host = $("personal-pass-rows");
+    if (!host || !personalPassForm) return;
     host.replaceChildren();
     const now = Date.now();
-    const entries = Object.entries(passes)
-        .filter(([, entry]) => entry && typeof entry === "object")
+    const kw = ($("pass-search")?.value || "").trim().toLowerCase();
+    const stateFilter = $("pass-filter-state")?.value || "";
+    const tierFilter = $("pass-filter-tier")?.value || "";
+
+    const allEntries = Object.entries(personalPassesCache)
+        .filter(([, entry]) => entry && typeof entry === "object");
+
+    const entries = allEntries
+        .filter(([code, entry]) => {
+            const tier = entry.delivery?.["~"]?.tier === "free" ? "free" : "paid";
+            const isExpired = !Number.isFinite(entry.validUntil) || entry.validUntil <= now;
+            if (tierFilter && tier !== tierFilter) return false;
+            if (stateFilter === "revoked" && !entry.revoked) return false;
+            if (stateFilter === "expired" && (entry.revoked || !isExpired)) return false;
+            if (stateFilter === "active" && (entry.revoked || isExpired)) return false;
+            if (kw) {
+                const wmSuffix = code.slice(-6).toLowerCase();
+                const hay = `${entry.label || ""} ${wmSuffix} 839-${wmSuffix}`.toLowerCase();
+                if (!hay.includes(kw)) return false;
+            }
+            return true;
+        })
         .sort(([codeA, a], [codeB, b]) => {
             const idxA = recentPassCodes.indexOf(codeA);
             const idxB = recentPassCodes.indexOf(codeB);
@@ -493,7 +548,7 @@ async function loadPersonalPasses() {
             return (Number(b.validUntil) || 0) - (Number(a.validUntil) || 0);
         });
     if (!entries.length) {
-        setTableMessage(host, 5, "还没有个人通行证。");
+        setTableMessage(host, 5, allEntries.length ? "没有符合筛选条件的个人通行证。" : "还没有个人通行证。");
         return;
     }
     for (const [code, entry] of entries) {
@@ -551,11 +606,46 @@ async function loadPersonalPasses() {
                 notice(`备注已更新为「${nextLabel}」。`);
             } catch (error) { notice(error.message); }
         };
+        const replacePass = async () => {
+            const labelText = entry.label || "（无备注）";
+            if (!confirm(`确认给「${labelText}」换发新口令？\n旧链接与旧口令将立即停用，原备注、版本、剩余有效期及云端做题进度会保留到新通行证。`)) return;
+            try {
+                const newCode = randomPassCode();
+                const newValidUntil = Math.max(Number(entry.validUntil) || 0, Date.now() + 30 * 86400000);
+                const payload = {
+                    label: (entry.label || (tier === "free" ? "学生免费试用" : "题库试用")).slice(0, 60),
+                    validUntil: newValidUntil,
+                    revoked: false,
+                    delivery: {"~": {release: settings.release, key: settings.key, tier}},
+                };
+                if (entry.bankMemory && typeof entry.bankMemory === "object") {
+                    const cleanMem = {};
+                    for (const [qid, mem] of Object.entries(entry.bankMemory)) {
+                        if (mem && typeof mem === "object" && Number.isFinite(mem.updatedAt)) {
+                            cleanMem[qid] = mem;
+                        }
+                    }
+                    if (Object.keys(cleanMem).length) payload.bankMemory = cleanMem;
+                }
+                await personalPassAPI(newCode, "PUT", payload);
+                await personalPassAPI(code, "PATCH", {revoked: true, lease: null});
+                recentPassCodes.unshift(newCode);
+                const newLink = personalPassLink(newCode);
+                showPassOutput([newLink]);
+                await copy(newLink, `已换发新口令（新链接已复制），原通行证已停用。`).catch(() => {});
+                await loadPersonalPasses();
+            } catch (error) {
+                notice("换发新口令失败：" + error.message);
+            }
+        };
         const controls = row.insertCell();
         if (!entry.revoked) {
-            controls.append(action("复制链接", () => copy(personalPassLink(code))));
+            controls.append(action("复制链接", () => copy(personalPassLink(code), "已复制通行证链接。")));
+            controls.append(action("复制口令", () => copy(code, "已复制 32 位通行证口令。")));
+            controls.append(action("复制文案", () => copy(formatPassMessage(code, entry), "已复制发送文案（含链接、口令和说明）。")));
             controls.append(action("改备注", renamePass));
             controls.append(action("延期", extendPass));
+            controls.append(action("换新码", replacePass));
             controls.append(action("重置设备", async () => {
                 if (!confirm("解除此通行证的全部设备绑定，并结束当前会话？")) return;
                 try {
@@ -607,6 +697,14 @@ async function loadPersonalPasses() {
     }
 }
 
+$("pass-search")?.addEventListener("input", renderPersonalPasses);
+$("pass-filter-state")?.addEventListener("change", renderPersonalPasses);
+$("pass-filter-tier")?.addEventListener("change", renderPersonalPasses);
+$("copy-personal-pass-output")?.addEventListener("click", () => {
+    const val = $("personal-pass-output")?.value || "";
+    if (val) copy(val, "已复制全部本批通行证链接。");
+});
+
 const personalPassForm = $("gen-personal-passes");
 personalPassForm?.addEventListener("submit", async event => {
     event.preventDefault();
@@ -617,7 +715,6 @@ personalPassForm?.addEventListener("submit", async event => {
     if (!Number.isInteger(count) || count < 1 || count > 50
         || !Number.isInteger(days) || days < 1 || days > 365) return;
     const label = $("personal-pass-label").value.trim() || (tier === "free" ? "学生免费试用" : "题库试用");
-    const output = $("personal-pass-output");
     const generated = [];
     let generateError = null;
     button.disabled = true;
@@ -638,10 +735,7 @@ personalPassForm?.addEventListener("submit", async event => {
         generateError = error;
         notice(error.message + "（已生成 " + generated.length + " 份）");
     } finally {
-        if (generated.length) {
-            output.value = generated.join("\n");
-            output.hidden = false;
-        }
+        showPassOutput(generated);
         try {
             await loadPersonalPasses();
         } catch (err) {
@@ -713,6 +807,7 @@ function renderFeedback() {
     if (!openCount) setTableMessage(openHost, 5, "暂无待处理的题目纠错反馈。");
     if (!doneCount) setTableMessage(doneHost, 5, "暂无已处理的反馈记录。");
     if ($("fb-open-badge")) $("fb-open-badge").textContent = openCount + " 待处理";
+    if ($("feedback-card")) $("feedback-card").open = openCount > 0;
 }
 
 $("fb-refresh")?.addEventListener("click", () => {
