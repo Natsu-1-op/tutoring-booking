@@ -57,10 +57,10 @@ dialog::backdrop{background:#0f172a88}
 </details>
 </details>
 <details class="card manage-group" id="applications-card">
-<summary>学生证免费申请审核 <span id="app-pending-badge" class="badge">0 待审</span></summary>
-<p class="muted">审核通过自动生成免费通行证（纯本机进度，不耗云同步额度）并<strong>立即删除证件原图</strong>；驳回同样自动删图。</p>
+<summary>学生证常规版申请审核 <span id="app-pending-badge" class="badge">0 待审</span></summary>
+<p class="muted">审核通过自动生成常规版通行证（纯本机进度，不耗云同步额度）并<strong>立即删除证件原图</strong>；驳回同样自动删图。</p>
 <form id="app-toolbar" onsubmit="return false">
-<label>免费有效天数<input id="app-free-days" class="short" type="number" min="1" max="365" value="180" required></label>
+<label>常规版有效天数<input id="app-free-days" class="short" type="number" min="1" max="365" value="180" required></label>
 <button type="button" id="app-refresh">刷新申请</button>
 <button type="button" id="ai-review-run" class="primary">AI 辅助预审待审项</button>
 </form>
@@ -81,9 +81,9 @@ dialog::backdrop{background:#0f172a88}
 </details>
 <section class="card" id="personal-passes-card">
 <h2>个人通行证</h2>
-<p class="muted">每份可绑定两个浏览器，限一台同时在线。付费版支持跨设备云端同步；免费版仅本地保存。</p>
+<p class="muted">每份可绑定两个浏览器，限一台同时在线。升级版支持跨设备云端同步；常规版仅本地保存。</p>
 <form id="gen-personal-passes">
-<label>类型<select id="personal-pass-tier"><option value="paid">付费（云同步）</option><option value="free">免费（纯本地）</option></select></label>
+<label>类型<select id="personal-pass-tier"><option value="paid">升级版（云同步）</option><option value="free">常规版（纯本地）</option></select></label>
 <label>份数<input id="personal-pass-count" class="short" type="number" min="1" max="50" value="1" required></label>
 <label>有效天数<input id="personal-pass-days" class="short" type="number" min="1" max="365" value="30" required></label>
 <label>批次备注<input id="personal-pass-label" maxlength="52" placeholder="例如：2027 试用"></label>
@@ -103,8 +103,8 @@ dialog::backdrop{background:#0f172a88}
 </select>
 <select id="pass-filter-tier" aria-label="类型筛选">
 <option value="">全部类型</option>
-<option value="paid">仅付费</option>
-<option value="free">仅免费</option>
+<option value="paid">仅升级版</option>
+<option value="free">仅常规版</option>
 </select>
 </div>
 <div class="area"><table><thead><tr><th>备注</th><th>类型</th><th>绑定设备</th><th>有效期</th><th>操作</th></tr></thead><tbody id="personal-pass-rows"></tbody></table></div>
@@ -119,6 +119,6 @@ dialog::backdrop{background:#0f172a88}
 </main>
 <dialog id="photo-dialog"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><strong id="photo-dialog-title">学生证大图</strong><button type="button" id="photo-dialog-close">关闭</button></div><img id="photo-dialog-img" alt="学生证大图"></dialog>
 <script type="application/json" id="admin-config">{"apiKey": "AIzaSyB6EbZElw7ahDN5rOK-keWlgr9JInVbnN4", "database": "https://class-optic-default-rtdb.asia-southeast1.firebasedatabase.app", "ownerEmail": "1843499931@qq.com"}</script>
-<script src="manage.js?v=20261130-manage-6"></script>
+<script src="manage.js?v=20261130-wording-1"></script>
 </body>
 </html>

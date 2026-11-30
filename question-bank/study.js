@@ -2,8 +2,8 @@
 /**
  * 839 题库 · 个人做题记忆
  * 本地优先：每次操作立刻写入 localStorage，保证零延迟；
- * 付费通行证通过 RTDB REST 自动同步到 bankPersonalPasses/{pass}/bankMemory；
- * 免费通行证与限时链接纯存本机浏览器，支持 JSON 导出/导入备份。
+ * 升级版通行证通过 RTDB REST 自动同步到 bankPersonalPasses/{pass}/bankMemory；
+ * 常规版通行证与限时链接纯存本机浏览器，支持 JSON 导出/导入备份。
  */
 (() => {
     const STORE = "hust839-bank-memory";
@@ -166,7 +166,7 @@
         selectScope();
         if (!isPaidPass()) {
             setStatus(isFreePass()
-                ? "免费版 · 进度保存在本机浏览器，可在顶部“学习进度”导出备份。"
+                ? "常规版 · 进度保存在本机浏览器，可在顶部“学习进度”导出备份。"
                 : "记忆只保存在本机浏览器，可在顶部“学习进度”导出备份。", "warn");
             return;
         }
@@ -376,7 +376,7 @@
                             ? "反馈功能暂未开放（请确认已更新数据库规则）"
                             : "提交失败，请稍后重试");
                     }
-                    statusEl.textContent = "已提交给老师，感谢反馈。";
+                    statusEl.textContent = "已提交给管理员，感谢反馈。";
                     statusEl.style.color = "#166534";
                     detailBox.value = "";
                     setTimeout(() => { dlg.close?.(); }, 500);
@@ -414,7 +414,7 @@
             fbBtn.type = "button";
             fbBtn.className = "study-tool-btn";
             fbBtn.textContent = "纠错反馈";
-            fbBtn.title = "仅老师可见，不会公开显示";
+            fbBtn.title = "仅管理员可见，不会公开显示";
             fbBtn.addEventListener("click", () => openFeedbackDialog(id));
             tools.append(fbBtn);
             hasTools = true;
@@ -459,7 +459,7 @@
                 hint.textContent = "已连接专属通行证，做题记忆会自动同步到云端。";
                 delete hint.dataset.kind;
             } else if (isFreePass()) {
-                hint.textContent = "免费版 · 进度保存在本机浏览器，可在「学习进度」导出备份。";
+                hint.textContent = "常规版 · 进度保存在本机浏览器，可在「学习进度」导出备份。";
                 hint.dataset.kind = "warn";
             } else {
                 hint.textContent = "记忆保存在本机浏览器，可在「学习进度」导出备份。";
@@ -541,7 +541,7 @@
         } else {
             emit();
             setStatus(isFreePass()
-                ? "免费版 · 进度保存在本机浏览器，可在顶部“学习进度”导出备份。"
+                ? "常规版 · 进度保存在本机浏览器，可在顶部“学习进度”导出备份。"
                 : "记忆只保存在本机浏览器，可在顶部“学习进度”导出备份。", "warn");
         }
         for (const event of ["pagehide", "visibilitychange"]) {

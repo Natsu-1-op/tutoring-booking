@@ -130,7 +130,7 @@
         pending = (async () => {
             if (!device) device = await enroll();
             if (!device) {
-                status.textContent = "无法绑定此浏览器：可能通行证已失效，或已满 2 台设备上限。请在旧浏览器「更多 → 设备管理」解绑后再试，或联系老师。";
+                status.textContent = "无法绑定此浏览器：可能通行证已失效，或已满 2 台设备上限。请在旧浏览器「更多 → 设备管理」解绑后再试，或联系管理员。";
                 return null;
             }
             unlink.hidden = false;
@@ -148,7 +148,7 @@
             }});
             const grant = result?.["~"];
             if (!grant) {
-                status.textContent = "题库权限已失效或版本已更新，请联系老师。";
+                status.textContent = "题库权限已失效或版本已更新，请联系管理员。";
                 return null;
             }
             tier = grant.tier === "free" ? "free" : "paid";
@@ -201,7 +201,7 @@
         try {
             if (session) await lease(true);
             if (!await request("devices/" + device.slot, {value: {proof: device.proof, released: true}})) {
-                throw new Error("无法解绑当前浏览器，请联系老师。");
+                throw new Error("无法解绑当前浏览器，请联系管理员。");
             }
             localStorage.removeItem(stateKey);
             sessionStorage.removeItem(stateKey);
@@ -250,7 +250,7 @@
         document.documentElement.classList.add("bank-locked");
         $("internal-gate").hidden = false;
         mountPassUtilButtons();
-        const tierLabel = tier === "free" ? "免费版（仅本地进度）" : "付费版（云端同步）";
+        const tierLabel = tier === "free" ? "常规版（仅本地进度）" : "升级版（云端同步）";
         const validPart = Number.isFinite(validUntil) ? ` · 有效期至 ${dateFmt.format(validUntil)}` : "";
         status.textContent = `${tierLabel} · 水印 839-${pass.slice(-6)}${validPart}。可在此复制口令或解绑当前浏览器。`;
         $("personal-pass-resume").hidden = false;

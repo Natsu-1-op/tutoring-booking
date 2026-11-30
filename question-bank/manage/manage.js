@@ -324,7 +324,7 @@ function renderApplications() {
                 try {
                     const code = randomPassCode();
                     const validUntil = Date.now() + days * 86400000;
-                    const label = ("免费-" + rec.name + "-" + rec.school).slice(0, 56);
+                    const label = ("常规-" + rec.name + "-" + rec.school).slice(0, 56);
                     await personalPassAPI(code, "PUT", {
                         label,
                         validUntil,
@@ -339,7 +339,7 @@ function renderApplications() {
                         photo: null
                     });
                     await Promise.all([loadApplications(), loadPersonalPasses()]);
-                    notice(`已通过 ${rec.name} 的申请，生成免费通行证并清除证件照片。`);
+                    notice(`已通过 ${rec.name} 的申请，生成常规版通行证并清除证件照片。`);
                 } catch (err) {
                     notice(err.message);
                 } finally {
@@ -421,7 +421,7 @@ $("ai-review-run")?.addEventListener("click", async () => {
         for (const [appId, rec] of pendingEntries) {
             notice(`AI 正在预审第 ${++done} / ${pendingEntries.length} 条（${rec.name}）…`);
             const endpoint = cfg.base.replace(/\/+$/, "") + "/chat/completions";
-            const promptText = `你是一名辅助人工管理员核验“在校学生证免费题库申请”的助手。\n申请人填报姓名：${rec.name}\n填报学校/学院：${rec.school}\n请查看图片是否为真实有效的高校学生证或校园卡，并检查照片中的姓名、学校与填报信息是否一致。\n仅返回严格 JSON（不要 markdown 代码块）：{"verdict":"pass"|"review"|"reject","reason":"15字以内简明理由"}。`;
+            const promptText = `你是一名辅助人工管理员核验“在校学生证常规版题库申请”的助手。\n申请人填报姓名：${rec.name}\n填报学校/学院：${rec.school}\n请查看图片是否为真实有效的高校学生证或校园卡，并检查照片中的姓名、学校与填报信息是否一致。\n仅返回严格 JSON（不要 markdown 代码块）：{"verdict":"pass"|"review"|"reject","reason":"15字以内简明理由"}。`;
             const res = await fetch(endpoint, {
                 method: "POST",
                 headers: {
@@ -475,7 +475,7 @@ function setTableMessage(tbody, colSpan, text) {
 let personalPassesCache = {};
 
 function formatPassMessage(code, entry) {
-    const tier = entry.delivery?.["~"]?.tier === "free" ? "免费版（本机保存）" : "付费版（云端同步）";
+    const tier = entry.delivery?.["~"]?.tier === "free" ? "常规版（本机保存）" : "升级版（云端同步）";
     const validText = Number.isFinite(entry.validUntil) ? date.format(entry.validUntil) : "长期有效";
     return [
         `【华科 839 题库 · 个人通行证】`,
@@ -558,7 +558,7 @@ function renderPersonalPasses() {
         const tierCell = row.insertCell();
         const tierBadge = document.createElement("span");
         tierBadge.className = "badge " + tier;
-        tierBadge.textContent = tier === "free" ? "免费·本地" : "付费·云同步";
+        tierBadge.textContent = tier === "free" ? "常规版·本地" : "升级版·云同步";
         tierCell.append(tierBadge);
         const devices = Object.values(entry.devices || {}).filter(
             device => device && typeof device === "object" && device.released === false
@@ -613,7 +613,7 @@ function renderPersonalPasses() {
                 const newCode = randomPassCode();
                 const newValidUntil = Math.max(Number(entry.validUntil) || 0, Date.now() + 30 * 86400000);
                 const payload = {
-                    label: (entry.label || (tier === "free" ? "学生免费试用" : "题库试用")).slice(0, 60),
+                    label: (entry.label || (tier === "free" ? "常规版试用" : "升级版试用")).slice(0, 60),
                     validUntil: newValidUntil,
                     revoked: false,
                     delivery: {"~": {release: settings.release, key: settings.key, tier}},
@@ -714,7 +714,7 @@ personalPassForm?.addEventListener("submit", async event => {
     const tier = $("personal-pass-tier")?.value === "free" ? "free" : "paid";
     if (!Number.isInteger(count) || count < 1 || count > 50
         || !Number.isInteger(days) || days < 1 || days > 365) return;
-    const label = $("personal-pass-label").value.trim() || (tier === "free" ? "学生免费试用" : "题库试用");
+    const label = $("personal-pass-label").value.trim() || (tier === "free" ? "常规版试用" : "升级版试用");
     const generated = [];
     let generateError = null;
     button.disabled = true;
@@ -730,7 +730,7 @@ personalPassForm?.addEventListener("submit", async event => {
             recentPassCodes.unshift(code);
             generated.push(personalPassLink(code));
         }
-        notice("已生成 " + generated.length + " 份" + (tier === "free" ? "免费" : "付费") + "个人通行证。");
+        notice("已生成 " + generated.length + " 份" + (tier === "free" ? "常规版" : "升级版") + "个人通行证。");
     } catch (error) {
         generateError = error;
         notice(error.message + "（已生成 " + generated.length + " 份）");

@@ -70,7 +70,7 @@
                     return await response.json();
                 }, {cache:"no-store",referrerPolicy:"no-referrer"});
             } catch {
-                throw new Error("题库授权数据库暂时无法连接。请运行网络检测，或稍后刷新重试。");
+                throw new Error("题库授权数据库暂时无法连接。请检查网络后稍后刷新重试。");
             }
             if (!grant || grant.release !== config.release || grant.revoked || !/^[A-Za-z0-9_-]{43}$/.test(grant.key)) return null;
             return grant;

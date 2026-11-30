@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>申请免费学生通行证 · 华科 839 题库</title>
+<title>申请常规版通行证 · 华科 839 题库</title>
 <style>
 :root{--ink:#17243a;--muted:#52657c;--line:#dce5f2;--blue:#1d4ed8;--soft:#eff6ff;--bg:#f8fafc}
 *{box-sizing:border-box}
@@ -40,7 +40,7 @@ button:disabled{opacity:.55;cursor:default}
 </head>
 <body>
 <header>
-<h1>申请免费学生通行证</h1>
+<h1>申请常规版通行证</h1>
 <a href="./">返回题库首页</a>
 </header>
 <main>
@@ -57,7 +57,7 @@ button:disabled{opacity:.55;cursor:default}
 
 <section class="card" id="apply-card">
 <h2>填写学生身份核验申请</h2>
-<p class="muted">为防止恶意批量盗题，免费版需人工/辅助核验在校学生证，审核通过后发放本人专属免费通行证（限本人设备使用，做题进度保存在本机浏览器）。</p>
+<p class="muted">为防止恶意批量盗题，常规版需人工/辅助核验在校学生证，审核通过后发放本人专属常规版通行证（限本人设备使用，做题进度保存在本机浏览器）。</p>
 <div class="tip">隐私保护：请上传学生证/校园卡照片，**可自行打码身份证号等无关敏感信息**，仅保留姓名、学校和有效标识。管理员审核完成（通过或驳回）后，系统会**立即删除**你的证件照片，仅保留脱敏记录。</div>
 <form id="apply-form">
 <div class="row">
@@ -77,7 +77,7 @@ button:disabled{opacity:.55;cursor:default}
 </div>
 </div>
 <div class="actions">
-<button class="primary" type="submit" id="submit-btn">提交免费申请</button>
+<button class="primary" type="submit" id="submit-btn">提交常规版申请</button>
 <span id="submit-msg" class="msg"></span>
 </div>
 </form>
@@ -205,16 +205,16 @@ async function queryStatus(id) {
             desc.textContent = `${rec.name}（${rec.school}）的申请已提交，管理员核验后即可在本页领取通行证。`;
         } else if (rec.status === "approved" && rec.passCode) {
             box.className = "status-box ok";
-            title.textContent = "审核已通过！免费学生通行证已生成";
+            title.textContent = "审核已通过！常规版通行证已生成";
             const expireStr = rec.passValidUntil ? new Date(rec.passValidUntil).toLocaleDateString("zh-CN") : "有效期内";
-            desc.textContent = `有效期至 ${expireStr}。免费版仅限本人设备使用，做题进度保存在本机浏览器（可在题库顶栏“学习进度”导出备份）。`;
+            desc.textContent = `有效期至 ${expireStr}。常规版仅限本人设备使用，做题进度保存在本机浏览器（可在题库顶栏“学习进度”导出备份）。`;
             const targetUrl = new URL("./", location.href);
             targetUrl.hash = new URLSearchParams({ pass: rec.passCode });
             const act = document.createElement("div");
             act.className = "actions";
             const enter = document.createElement("a");
             enter.href = targetUrl.href;
-            enter.textContent = "一键进入免费题库";
+            enter.textContent = "一键进入题库";
             enter.style.cssText = "display:inline-block;padding:8px 14px;border-radius:7px;background:#1d4ed8;color:#fff;text-decoration:none;font-weight:600";
             const copyBtn = document.createElement("button");
             copyBtn.type = "button";
