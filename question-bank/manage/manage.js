@@ -150,6 +150,15 @@ function action(label,handler,css) {
     b.addEventListener("click",handler);
     return b;
 }
+function renderLabelWithWatermark(cell, labelText, tokenCode) {
+    const title = document.createElement("div");
+    title.textContent = labelText || "（无备注）";
+    const wm = document.createElement("div");
+    wm.className = "muted";
+    wm.style.cssText = "font-size:12px;font-family:ui-monospace,Consolas,monospace";
+    wm.textContent = "水印 839-" + String(tokenCode || "").slice(-6);
+    cell.append(title, wm);
+}
 function showRows() {
     const host = $("rows");
     host.replaceChildren();
@@ -163,7 +172,7 @@ function showRows() {
         const row=host.insertRow();
         const {expiresAt,revoked,release}=link.delivery;
         const active=!revoked && expiresAt>Date.now() && release===settings.release;
-        row.insertCell().textContent=link.label;
+        renderLabelWithWatermark(row.insertCell(), link.label, key);
         row.insertCell().textContent=date.format(expiresAt);
         const state=row.insertCell();
         state.textContent=revoked?"已停用":active?"可用":"已失效";
@@ -489,7 +498,7 @@ async function loadPersonalPasses() {
     }
     for (const [code, entry] of entries) {
         const row = host.insertRow();
-        row.insertCell().textContent = entry.label || "（无备注）";
+        renderLabelWithWatermark(row.insertCell(), entry.label, code);
         const tier = entry.delivery?.["~"]?.tier === "free" ? "free" : "paid";
         const tierCell = row.insertCell();
         const tierBadge = document.createElement("span");
@@ -527,9 +536,25 @@ async function loadPersonalPasses() {
                 notice(`已延期 ${days} 天，新有效期至 ${date.format(nextValidUntil)}。`);
             } catch (error) { notice(error.message); }
         };
+        const renamePass = async () => {
+            const raw = prompt("输入新的备注（1-60 个字符）：", entry.label || "");
+            if (raw === null) return;
+            const nextLabel = raw.trim();
+            if (!nextLabel || nextLabel.length > 60) {
+                notice("备注需为 1-60 个字符。");
+                return;
+            }
+            if (nextLabel === (entry.label || "")) return;
+            try {
+                await personalPassAPI(code, "PATCH", {label: nextLabel});
+                await loadPersonalPasses();
+                notice(`备注已更新为「${nextLabel}」。`);
+            } catch (error) { notice(error.message); }
+        };
         const controls = row.insertCell();
         if (!entry.revoked) {
             controls.append(action("复制链接", () => copy(personalPassLink(code))));
+            controls.append(action("改备注", renamePass));
             controls.append(action("延期", extendPass));
             controls.append(action("重置设备", async () => {
                 if (!confirm("解除此通行证的全部设备绑定，并结束当前会话？")) return;
@@ -560,6 +585,7 @@ async function loadPersonalPasses() {
                     notice("个人通行证已恢复启用。");
                 } catch (error) { notice(error.message); }
             }));
+            controls.append(action("改备注", renamePass));
             controls.append(action("延期", extendPass));
         }
         controls.append(action("删除", async () => {
