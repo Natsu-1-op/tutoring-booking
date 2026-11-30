@@ -183,6 +183,7 @@ async function queryStatus(id) {
         if (!res.ok) throw new Error("查询失败（" + res.status + "）");
         const rec = await res.json();
         if (!rec) {
+            saveId("");
             setMsg($("query-msg"), "未找到该查询码对应的申请记录。", "err");
             return;
         }

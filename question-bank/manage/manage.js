@@ -629,6 +629,13 @@ function renderPersonalPasses() {
                 }
                 await personalPassAPI(newCode, "PUT", payload);
                 await personalPassAPI(code, "PATCH", {revoked: true, lease: null});
+                const linkedApps = Object.entries(applications || {})
+                    .filter(([, app]) => app && app.passCode === code)
+                    .map(([appId]) => appId);
+                for (const appId of linkedApps) {
+                    await appsAPI(appId, "PATCH", {passCode: newCode, passValidUntil: newValidUntil}).catch(() => {});
+                }
+                if (linkedApps.length) await loadApplications().catch(() => {});
                 recentPassCodes.unshift(newCode);
                 const newLink = personalPassLink(newCode);
                 showPassOutput([newLink]);
@@ -686,10 +693,17 @@ function renderPersonalPasses() {
             if (!confirm(tip)) return;
             try {
                 await personalPassAPI(code, "DELETE");
+                const linkedApps = Object.entries(applications || {})
+                    .filter(([, app]) => app && app.passCode === code)
+                    .map(([appId]) => appId);
+                for (const appId of linkedApps) {
+                    await appsAPI(appId, "DELETE").catch(() => {});
+                }
                 const idx = recentPassCodes.indexOf(code);
                 if (idx !== -1) recentPassCodes.splice(idx, 1);
                 await loadPersonalPasses();
-                notice("已删除该个人通行证。");
+                if (linkedApps.length) await loadApplications().catch(() => {});
+                notice(linkedApps.length ? "已删除该个人通行证及关联的学生证申请记录。" : "已删除该个人通行证。");
             } catch (error) {
                 notice("删除失败：" + error.message);
             }
