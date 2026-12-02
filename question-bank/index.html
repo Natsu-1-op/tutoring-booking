@@ -285,14 +285,21 @@ header button,.header-menu>summary{font-size:12px;padding:6px 9px;line-height:1.
 .gate-links button{border:0;background:transparent;cursor:pointer;text-decoration:underline}
 #personal-pass-tools{display:flex;flex-wrap:wrap;gap:8px}
 #personal-pass-tools[hidden]{display:none}
+.pass-input-row{display:flex;gap:6px;align-items:center}
+.pass-input-row input{flex:1;min-width:0}
+.gate-form button.pass-toggle-btn{padding:8px 10px;background:#f8fafc;color:#475569;border:1px solid var(--line);font-weight:500;font-size:13px;white-space:nowrap}
+.gate-help{margin-top:12px;border-top:1px dashed var(--line);padding-top:10px;font-size:12.5px;color:#52657c}
+.gate-help summary{cursor:pointer;font-weight:500;color:#475569}
+.gate-help p{margin:6px 0 0;line-height:1.6}
+:root[data-theme="dark"] .gate-form button.pass-toggle-btn{background:#1e293b;color:#cbd5e1;border-color:#334155}
 </style></head>
 <body>
 <section id="internal-gate" aria-labelledby="internal-title">
 <div>
 <h1 id="internal-title">华科 839 题库</h1>
-<p id="internal-status" role="status">打开老师发来的链接，或输入个人通行证。</p>
+<p id="internal-status" role="status">打开管理员发来的链接，或输入个人通行证。</p>
 <form id="personal-pass-form" class="gate-form" hidden>
-<label>个人通行证<input id="personal-pass-input" type="password" autocomplete="off" maxlength="32" required></label>
+<label>个人通行证<div class="pass-input-row"><input id="personal-pass-input" type="password" autocomplete="off" maxlength="240" placeholder="粘贴 32 位通行证或完整链接" required><button type="button" id="personal-pass-toggle" class="pass-toggle-btn">显示</button></div></label>
 <button type="submit">进入题库</button>
 </form>
 <div id="personal-pass-tools" hidden>
@@ -302,12 +309,15 @@ header button,.header-menu>summary{font-size:12px;padding:6px 9px;line-height:1.
 <button id="personal-pass-exit" type="button">返回登录</button>
 </div>
 <div class="gate-links">
-<a href="apply.html">申请免费学生通行证</a>
-<a href="network.html" target="_blank" rel="noopener noreferrer">网络检测</a>
+<a href="apply.html">申请常规版通行证</a>
 </div>
+<details class="gate-help">
+<summary>忘记通行证 / 更换设备说明</summary>
+<p>如遗忘通行证或更换手机/电脑，请联系管理员提供你的备注姓名或微信，管理员可直接重发原通行证，升级版云端做题进度不会丢失。每份通行证最多绑定 2 台浏览器，换新设备前可在旧浏览器「更多 → 设备管理」里解绑。</p>
+</details>
 </div>
 </section>
-<header><div class="header-start"><button id="sidebar-toggle" type="button" aria-expanded="true" aria-controls="sidebar" aria-label="收起筛选栏" title="收起筛选栏"><span class="panel-icon" aria-hidden="true"></span></button><div><h1>华科 839 题库</h1><p>波动光学与激光原理 · <span id="total"></span> 条</p></div></div><div class="header-actions"><button id="exam-open" type="button">模拟组卷</button><button id="focus-toggle" type="button" aria-pressed="false" title="专注刷题模式 (F)">专注模式</button><button id="progress-open" type="button">学习进度</button><details class="header-menu" id="header-menu"><summary>更多</summary><div class="header-menu-pop"><button id="about-open" type="button">标注说明</button><!-- STUDENT_MENU_ITEMS --></div></details></div></header>
+<header><div class="header-start"><button id="sidebar-toggle" type="button" aria-expanded="true" aria-controls="sidebar" aria-label="收起筛选栏" title="收起筛选栏"><span class="panel-icon" aria-hidden="true"></span></button><div><h1>华科 839 题库</h1><p>波动光学与激光原理 · <span id="total"></span> 条</p></div></div><div class="header-actions"><button id="exam-open" type="button">模拟组卷</button><button id="focus-toggle" type="button" aria-pressed="false" title="专注刷题模式 (F)">专注模式</button><button id="progress-open" type="button">学习进度</button><details class="header-menu" id="header-menu"><summary>更多</summary><div class="header-menu-pop"><button id="personal-pass-menu" type="button" hidden>设备管理</button></div></details></div></header>
 <div class="layout" id="layout" data-mobile="list">
 <aside id="sidebar" aria-label="题目搜索和结果">
 <div class="filter-box">
@@ -348,7 +358,7 @@ header button,.header-menu>summary{font-size:12px;padding:6px 9px;line-height:1.
 <div id="detail"></div>
 </article></main>
 </div>
-<dialog id="about"><header><h2>标注说明</h2><form method="dialog"><button aria-label="关闭标注说明">关闭</button></form></header><div id="about-body" class="dialog-body"></div></dialog>
+
 <dialog id="progress-dialog"><header><h2>学习进度与阅读偏好</h2><form method="dialog"><button aria-label="关闭学习进度">关闭</button></form></header><div class="dialog-body">
 <div class="stats-grid" id="progress-stats"></div>
 <div class="pref-bar">
