@@ -2345,16 +2345,6 @@ if (autoNextEl) {
         try { localStorage.setItem(AUTO_NEXT_STORE, autoNextEnabled ? "1" : "0"); } catch {}
     });
 }
-$("about-open")?.addEventListener("click",() => $("about").showModal());
-const descriptions = element("dl");
-for (const title of ["范围依据","是否考察过","有没有可能考","波带片备考口径","题库完整度"]) {
-    if (bank.rules[title]) descriptions.append(element("dt",title),element("dd",bank.rules[title]));
-}
-$("about-body").append(descriptions);
-if (bank.rules["大纲附件"]) $("about-body").append(button("查看内嵌考试大纲",() => {
-    $("about").close();
-    openAsset({"附件":bank.rules["大纲附件"]});
-}));
 $("total").textContent = questions.length.toLocaleString("zh-CN");
 const EXAM_TYPES = ["单选", "填空", "简答", "计算"];
 let examTimerId = 0;
