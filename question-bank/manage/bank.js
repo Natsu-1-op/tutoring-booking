@@ -10,7 +10,7 @@
     const STR_FIELDS = [
         "题干", "检索转录", "核对说明", "备注", "题干状态",
         "学科", "题型", "来源类型", "来源", "原题号", "章节或原标签",
-        "来源范围标记", "有没有可能考", "是否考察过", "指定考点", "备考判断依据",
+        "来源范围标记", "有没有可能考", "是否考察过", "指定考点", "备考判断依据", "核心专题",
     ];
     const ARR_FIELDS = ["模块", "考点标签", "年份", "原PDF页码", "配图文件"];
     const NUM_ARR_FIELDS = new Set(["年份"]);
@@ -24,9 +24,9 @@
     ];
     const OPTIONAL_FIELDS = new Set([
         "等价题实考记录", "配图文件", "此前专项比对",
-        "核对说明", "指定考点", "原PDF页码", "检索转录",
+        "核对说明", "指定考点", "原PDF页码", "检索转录", "核心专题",
     ]);
-    const MORE_FILTER_IDS = ["f-origin", "f-scope", "f-tested", "f-modified"];
+    const MORE_FILTER_IDS = ["f-topic", "f-origin", "f-scope", "f-tested", "f-modified"];
     const FILTER_IDS = ["q-search", "f-subject", "f-qtype", ...MORE_FILTER_IDS];
 
     const LOGIN_ERRORS = {
@@ -347,13 +347,26 @@
         if (values.includes(prev)) sel.value = prev;
     }
 
+    function topicsOf(q) {
+        const value = q["核心专题"];
+        return Array.isArray(value) ? value.filter(v => typeof v === "string" && v.trim()).map(v => v.trim())
+            : typeof value === "string" ? value.split(/[\n,，]+/).map(v => v.trim()).filter(Boolean) : [];
+    }
+
     function populateFilterOptions() {
         const collect = field => [...new Set(bank.questions.map(q => q[field]).filter(Boolean))].sort((a, b) => a.localeCompare(b, "zh-CN"));
         fillSelect("f-subject", "全部学科", collect("学科"));
         fillSelect("f-qtype", "全部题型", collect("题型"));
+        populateTopicOptions();
         fillSelect("f-origin", "全部来源类型", collect("来源类型"));
         fillSelect("f-scope", "全部考情", collect("有没有可能考"));
         fillSelect("f-tested", "全部实考状态", collect("是否考察过"));
+    }
+
+    function populateTopicOptions() {
+        const subject = $("f-subject").value;
+        const items = bank.questions.filter(q => !subject || q["学科"] === subject);
+        fillSelect("f-topic", "全部核心专题", [...new Set(items.flatMap(topicsOf))].sort((a, b) => a.localeCompare(b, "zh-CN")));
     }
 
     function isDraftDirty() {
@@ -392,6 +405,7 @@
         const kw = $("q-search").value.trim().toLowerCase();
         const fSubj = $("f-subject").value;
         const fType = $("f-qtype").value;
+        const fTopic = $("f-topic").value;
         const fOrigin = $("f-origin").value;
         const fScope = $("f-scope").value;
         const fTested = $("f-tested").value;
@@ -400,6 +414,7 @@
         filtered = bank.questions.filter(q => {
             if (fSubj && q["学科"] !== fSubj) return false;
             if (fType && q["题型"] !== fType) return false;
+            if (fTopic && !topicsOf(q).includes(fTopic)) return false;
             if (fOrigin && q["来源类型"] !== fOrigin) return false;
             if (fScope && q["有没有可能考"] !== fScope) return false;
             if (fTested && q["是否考察过"] !== fTested) return false;
@@ -410,6 +425,7 @@
                 const hay = [
                     q["编号"], q["题干"], q["来源"], q["指定考点"],
                     q["备注"], q["核对说明"], q["检索转录"],
+                    ...topicsOf(q),
                     ...(Array.isArray(q["考点标签"]) ? q["考点标签"] : []),
                     ...(Array.isArray(q["模块"]) ? q["模块"] : []),
                 ].join("\n").toLowerCase();
@@ -909,6 +925,11 @@
             syncRawJsonView();
             return;
         }
+        if (typeof draftQuestion["核心专题"] !== "string" || !draftQuestion["核心专题"].trim() || /[\n,，]/.test(draftQuestion["核心专题"])) {
+            setStatus("请填写一个非空的核心专题。", "err");
+            return;
+        }
+        draftQuestion["核心专题"] = draftQuestion["核心专题"].trim();
 
         const baseObj = originalMap.get(currentId);
         const patch = computePatch(baseObj, draftQuestion);
@@ -1070,7 +1091,10 @@
                 searchTimer = setTimeout(() => applyFilters(false), 150);
             });
         } else {
-            $(id).addEventListener("change", () => applyFilters(false));
+            $(id).addEventListener("change", () => {
+                if (id === "f-subject") populateTopicOptions();
+                applyFilters(false);
+            });
         }
     }
 

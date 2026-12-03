@@ -330,6 +330,7 @@ header button,.header-menu>summary{font-size:12px;padding:6px 9px;line-height:1.
 <div class="primary-grid">
 <label>考点模块<select id="module"></select></label>
 <label>题型<select id="qtype"></select></label>
+<label class="span-2">核心专题<select id="core-topic"></select></label>
 <label class="span-2">我的标记<select id="memory"></select></label>
 </div>
 <div class="chips" aria-label="快速筛选"><button type="button" data-quick="modern" aria-pressed="false">新考纲真题</button><button type="button" data-quick="new" aria-pressed="false">可能考 · 未见实考</button><button type="button" data-quick="excluded" aria-pressed="false">考过 · 当前排除</button></div>
@@ -630,9 +631,9 @@ const shortcuts = {
     excluded: new Set(bank.index["实考过但排除出备考"]),
 };
 const fields = {subject:"学科", module:"模块", qtype:"题型", origin:"来源类型", year:"实考年份", scope:"有没有可能考", tested:"是否考察过", material:"来源",
-    tag:"考点标签", scan:"题面原页", audit:"核对说明", memory:""};
+    tag:"考点标签", "core-topic":"核心专题", scan:"题面原页", audit:"核对说明", memory:""};
 const names = Object.keys(fields).filter(name => $(name));
-const panelFilterNames = ["module","qtype","origin","year","scope","tested","tag","scan","audit","memory","material"].filter(n => $(n));
+const panelFilterNames = ["module","qtype","core-topic","origin","year","scope","tested","tag","scan","audit","memory","material"].filter(n => $(n));
 let examSession = null;
 const limits = 18;
 const narrow = matchMedia("(max-width:820px)");
@@ -729,7 +730,7 @@ for (const q of questions) {
     const author = $("material") && id.startsWith("HECHT-") ? "尤金 赫克特" : "";
     searchable.set(id, normalize([id,q["学科"],q["来源"],q["原题号"],author,
         q["题干"],q["检索转录"],q["章节或原标签"],q["核对说明"],q["备注"],q["题干状态"],
-        q["指定考点"],...q["考点标签"],...years].join(" ")));
+        q["指定考点"],q["核心专题"],...q["考点标签"],...years].join(" ")));
 }
 function tagOptionLabels(select) {
     for (const opt of select.options) {
@@ -799,6 +800,10 @@ function fillReviewFilters() {
 fillReviewFilters();
 function updateModules() {
     const subject = $("subject").value;
+    const previousTopic = $("core-topic").value;
+    const topics = [...new Set(questions.filter(q => !subject || q["学科"] === subject).map(q => q["核心专题"]).filter(Boolean))];
+    options("core-topic", topics, "全部核心专题");
+    if (topics.includes(previousTopic)) $("core-topic").value = previousTopic;
     const previous = $("module").value;
     const modules = [...new Set(questions.filter(q => !subject || q["学科"] === subject).flatMap(q => q["模块"] || []))];
     options("module", modules, "全部模块");
@@ -1322,6 +1327,7 @@ function renderDetail(id) {
     const examScore = examSession?.scores?.get(id);
     $("badges").append(...[
         element("span",q["学科"],"pill"),
+        q["核心专题"] ? element("span",q["核心专题"],"pill") : null,
         q["题型"] ? element("span",q["题型"],"pill") : null,
         examScore ? element("span",examScore + " 分","pill yes") : null,
         element("span",q["有没有可能考"],"pill " + (q["有没有可能考"] === "不可能考" ? "no" :
@@ -2800,7 +2806,7 @@ try {
 
 };</script>
 
-<script type="application/json" id="internal-config">{"release": "internal-v2", "database": "https://class-optic-default-rtdb.asia-southeast1.firebasedatabase.app", "indexPath": "index-2c2c4e990f05dd44", "apiKey": "AIzaSyB6EbZElw7ahDN5rOK-keWlgr9JInVbnN4", "authDomain": "class-optic.firebaseapp.com"}</script>
+<script type="application/json" id="internal-config">{"release": "internal-v2", "database": "https://class-optic-default-rtdb.asia-southeast1.firebasedatabase.app", "indexPath": "index-71b30882a8d7e9ec", "apiKey": "AIzaSyB6EbZElw7ahDN5rOK-keWlgr9JInVbnN4", "authDomain": "class-optic.firebaseapp.com"}</script>
 <script src="study.js?v=1b63775731b9"></script>
 <script src="ai-tutor.js?v=5fa743fbfbc9"></script>
 <script src="boot.js?v=fd83f81f2388" data-access="access.js?v=0b159099a0c2" data-personal-pass="personal-pass.js?v=3e8cb9e55b5a"></script></body>
