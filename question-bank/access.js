@@ -249,7 +249,8 @@
             let blob = cache.get(id);
             if (blob) cache.delete(id);
             else {
-                blob = new Blob([await decrypt(path,signal)],{type});
+                const mime = String(path).toLowerCase().endsWith(".svg") ? "image/svg+xml" : type;
+                blob = new Blob([await decrypt(path,signal)],{type:mime});
                 if (signal?.aborted) throw new DOMException("Request cancelled","AbortError");
                 if (!cache.has(id)) cacheSize += blob.size;
             }

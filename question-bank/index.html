@@ -649,7 +649,7 @@ let mobileListScrollY = 0;
 const inlineURLs = [];
 let images = new AbortController();
 const extension = name => name.split(".").at(-1).toLowerCase();
-const MIME = {webp:"image/webp",pdf:"application/pdf", jpg:"image/jpeg", jpeg:"image/jpeg", png:"image/png",
+const MIME = {webp:"image/webp",pdf:"application/pdf", jpg:"image/jpeg", jpeg:"image/jpeg", png:"image/png", svg:"image/svg+xml",
     docx:"application/vnd.openxmlformats-officedocument.wordprocessingml.document"};
 const normalize = value => String(value).normalize("NFKC").toLowerCase().replace(/[–—−]/g, "-");
 function element(tag, text, cls) {
@@ -1478,7 +1478,9 @@ function diagramImage(id, label = "本题示意图") {
     image.alt = label;
     image.title = "点击放大查看";
     image.dataset.diagramId = id;
-    loadImage(image,id,id.startsWith("scan-") || id.startsWith("ref-") || id.startsWith("fig-") || id.startsWith("figure-extra-") || id==="figure-hecht-8-36" ? "image/webp" : "image/png");
+    const assetExt = String(bank.assetPaths?.[id] || "").split(".").at(-1).toLowerCase();
+    const legacyType = id.startsWith("scan-") || id.startsWith("ref-") || id.startsWith("fig-") || id.startsWith("figure-extra-") || id==="figure-hecht-8-36" ? "image/webp" : "image/png";
+    loadImage(image,id,MIME[assetExt] || legacyType);
     const enlarge = button("放大图片", () => openImagePreview(image));
     enlarge.hidden = true;
     image.addEventListener("load", () => {enlarge.hidden = false;}, {once:true});
@@ -1735,6 +1737,8 @@ function detectMime(bytes, fallback) {
     if (bytes.length >= 12 && bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
         bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50) return "image/webp";
     if (bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46) return "application/pdf";
+    const text = new TextDecoder().decode(bytes.subarray(0,256)).replace(/^\uFEFF/, "").trimStart();
+    if (/^(?:<\?xml[^>]*>\s*)?<svg\b/i.test(text)) return "image/svg+xml";
     return fallback;
 }
 function blobURL(id, type) {
@@ -2806,8 +2810,8 @@ try {
 
 };</script>
 
-<script type="application/json" id="internal-config">{"release": "internal-v2", "database": "https://class-optic-default-rtdb.asia-southeast1.firebasedatabase.app", "indexPath": "index-71b30882a8d7e9ec", "apiKey": "AIzaSyB6EbZElw7ahDN5rOK-keWlgr9JInVbnN4", "authDomain": "class-optic.firebaseapp.com"}</script>
+<script type="application/json" id="internal-config">{"release": "internal-v2", "database": "https://class-optic-default-rtdb.asia-southeast1.firebasedatabase.app", "indexPath": "index-7c22aa8b388fa583", "apiKey": "AIzaSyB6EbZElw7ahDN5rOK-keWlgr9JInVbnN4", "authDomain": "class-optic.firebaseapp.com"}</script>
 <script src="study.js?v=1b63775731b9"></script>
 <script src="ai-tutor.js?v=5fa743fbfbc9"></script>
-<script src="boot.js?v=fd83f81f2388" data-access="access.js?v=0b159099a0c2" data-personal-pass="personal-pass.js?v=3e8cb9e55b5a"></script></body>
+<script src="boot.js?v=fd83f81f2388" data-access="access.js?v=1caf0086e325" data-personal-pass="personal-pass.js?v=3e8cb9e55b5a"></script></body>
 </html>
