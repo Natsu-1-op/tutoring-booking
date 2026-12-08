@@ -24,7 +24,9 @@
     button.paper-action[aria-pressed="false"] { background: #e2e8f0; color: #334155; }
     .paper-pages { margin-top: 16px; }
     .paper-pages img { display: block; box-sizing: border-box; width: 100%; height: auto; margin-bottom: 12px; border: 1px solid #e2e8f0; border-radius: 8px; }
-    .paper-supplement { display: grid; gap: 8px; padding: 12px; border: 1px solid #bfdbfe; border-radius: 8px; background: #eff6ff; }
+    .paper-supplement { display: grid; gap: 10px; padding: 14px; border: 1px solid #bfdbfe; border-radius: 8px; background: #eff6ff; }
+    .paper-downloads { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .paper-download-full { grid-column: 1 / -1; }
     .paper-panel .paper-answer-note { margin-top: 12px; }
     [data-registration][hidden] { display: none; }
     .paper-tips { margin: 0; padding: 0; list-style: none; }
@@ -32,7 +34,7 @@
     .paper-tips li:last-child { padding-bottom: 0; border-bottom: 0; }
     .paper-tips strong { display: block; margin-bottom: 4px; color: #475569; font-size: 13px; }
     .paper-footer { margin: 20px 0 0; text-align: center; color: #94a3b8; font-size: 12px; }
-    @media (max-width:640px) { .paper-choices { grid-template-columns: 1fr; gap: 10px; } .paper-choice { padding: 14px; } }
+    @media (max-width:640px) { .paper-choices, .paper-downloads { grid-template-columns: 1fr; gap: 10px; } .paper-download-full { grid-column: auto; } .paper-choice { padding: 14px; } }
   </style>
 </head>
 <body class="student-page">
@@ -61,25 +63,39 @@
       <p id="answers-notice">A 卷、B 卷参考答案将于 <time datetime="2026-11-20T00:00:00+08:00">11 月 20 日 00:00（北京时间）</time>开放在线查看。</p>
       <template id="answers-preview">
         <div class="paper-supplement">
-          <a class="paper-action" href="./ab-supplement.pdf?v=82cc571d8155" download="补充习题_模拟AB卷未涉及考点.pdf">下载 A、B 卷补充习题册</a>
-          <p>本习题册补充了华科 839 模拟 A、B 卷未涉及的内容。</p>
+          <div class="paper-downloads">
+            <a class="paper-action" href="./base1.pdf?v=ecc33f97bb70" download="华科839_基础模拟卷一_试卷_水印版.pdf">下载基础模拟卷一</a>
+            <a class="paper-action" href="./base2.pdf?v=20728bf7d26b" download="华科839_基础模拟卷二_试卷_水印版.pdf">下载基础模拟卷二</a>
+            <a class="paper-action" href="./a.pdf?v=a746cabc09f4" download="华科839_模拟A卷_试卷_水印版.pdf">下载模拟 A 卷</a>
+            <a class="paper-action" href="./b.pdf?v=e0ec5d312675" download="华科839_模拟B卷_试卷_水印版.pdf">下载模拟 B 卷</a>
+            <a class="paper-action paper-download-full" href="./ab-supplement.pdf?v=82cc571d8155" download="补充习题_模拟AB卷未涉及考点.pdf">下载 A、B 卷补充习题册</a>
+          </div>
+          <p>建议先做基础模拟卷一、二稳住基本盘，再刷提升模拟卷 A、B 适应 2026 新转向，最后用补充习题册查缺补漏。</p>
         </div>
-        <p class="paper-answer-note">这套模拟卷的计算题确实比早些年的真题难一些。去年都出了那种「雷霆题」，大家也可以试着做做这种知识点都学过、看起来却很新鲜的题。不确定今年会不会考，万一呢？</p>
+        <p class="paper-answer-note">提升模拟卷的计算题确实比早些年的真题难一些。去年都出了那种「雷霆题」，大家也可以试着做做这种知识点都学过、看起来却很新鲜的题。不确定今年会不会考，万一呢？</p>
         <div class="paper-choices" role="group" aria-label="选择参考答案">
-          <button type="button" class="paper-action" aria-controls="answer-a" aria-pressed="true">查看 A 卷参考答案</button>
+          <button type="button" class="paper-action" aria-controls="answer-base1" aria-pressed="true">查看基础模拟卷一答案</button>
+          <button type="button" class="paper-action" aria-controls="answer-base2" aria-pressed="false">查看基础模拟卷二答案</button>
+          <button type="button" class="paper-action" aria-controls="answer-a" aria-pressed="false">查看 A 卷参考答案</button>
           <button type="button" class="paper-action" aria-controls="answer-b" aria-pressed="false">查看 B 卷参考答案</button>
         </div>
-        <div class="paper-pages" id="answer-a">
-          <img src="./answer-pages/a-1.png" width="1191" height="1684" alt="A 卷参考答案第 1 页" loading="eager">
-          <img src="./answer-pages/a-2.png" width="1191" height="1684" alt="A 卷参考答案第 2 页" loading="lazy">
-          <img src="./answer-pages/a-3.png" width="1191" height="1684" alt="A 卷参考答案第 3 页" loading="lazy">
-          <img src="./answer-pages/a-4.png" width="1191" height="1684" alt="A 卷参考答案第 4 页" loading="lazy">
+        <div class="paper-pages" id="answer-base1">
+          <img src="./answer-pages/base1-1.png" width="1191" height="1684" alt="基础模拟卷一参考答案第 1 页" loading="eager">
+        </div>
+        <div class="paper-pages" id="answer-base2" hidden>
+          <img src="./answer-pages/base2-1.png" width="1191" height="1684" alt="基础模拟卷二参考答案第 1 页" loading="lazy">
+        </div>
+        <div class="paper-pages" id="answer-a" hidden>
+          <img src="./answer-pages/a-1.png?v=20261208" width="1191" height="1684" alt="A 卷参考答案第 1 页" loading="lazy">
+          <img src="./answer-pages/a-2.png?v=20261208" width="1191" height="1684" alt="A 卷参考答案第 2 页" loading="lazy">
+          <img src="./answer-pages/a-3.png?v=20261208" width="1191" height="1684" alt="A 卷参考答案第 3 页" loading="lazy">
+          <img src="./answer-pages/a-4.png?v=20261208" width="1191" height="1684" alt="A 卷参考答案第 4 页" loading="lazy">
         </div>
         <div class="paper-pages" id="answer-b" hidden>
-          <img src="./answer-pages/b-1.png" width="1191" height="1684" alt="B 卷参考答案第 1 页" loading="lazy">
-          <img src="./answer-pages/b-2.png" width="1191" height="1684" alt="B 卷参考答案第 2 页" loading="lazy">
-          <img src="./answer-pages/b-3.png" width="1191" height="1684" alt="B 卷参考答案第 3 页" loading="lazy">
-          <img src="./answer-pages/b-4.png" width="1191" height="1684" alt="B 卷参考答案第 4 页" loading="lazy">
+          <img src="./answer-pages/b-1.png?v=20261208" width="1191" height="1684" alt="B 卷参考答案第 1 页" loading="lazy">
+          <img src="./answer-pages/b-2.png?v=20261208" width="1191" height="1684" alt="B 卷参考答案第 2 页" loading="lazy">
+          <img src="./answer-pages/b-3.png?v=20261208" width="1191" height="1684" alt="B 卷参考答案第 3 页" loading="lazy">
+          <img src="./answer-pages/b-4.png?v=20261208" width="1191" height="1684" alt="B 卷参考答案第 4 页" loading="lazy">
         </div>
       </template>
       <noscript><p>请启用 JavaScript 以查看参考答案。</p></noscript>
