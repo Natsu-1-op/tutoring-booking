@@ -306,6 +306,13 @@
         "updatedBy": { ".validate": "newData.isString() && newData.val().length <= 100" }
       }
     },
+    "paperDownloads": {
+      ".read": true,
+      "$paperId": {
+        ".write": "(!data.exists() && newData.isNumber() && newData.val() === 1) || (data.exists() && newData.isNumber() && newData.val() === data.val() + 1)",
+        ".validate": "$paperId.matches(/^(base1|base2|a|b|ab-supplement)$/) && newData.isNumber() && newData.val() >= 1"
+      }
+    },
     "admin_auth": {
       ".read": false,
       ".write": false,
